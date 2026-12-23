@@ -237,11 +237,16 @@ export default function MCPAdminPanel() {
   async function handleToggleMCP(enabled: boolean) {
     setConfig((prev) => ({ ...prev, enabled }));
     
-    await supabase.from('agent_state').upsert({
+    const { error: toggleError } = await supabase.from('agent_state').upsert({
       key: 'mcp_enabled',
       value: { enabled },
       updated_at: new Date().toISOString(),
     });
+    if (toggleError) {
+      setConfig((prev) => ({ ...prev, enabled: !enabled }));
+      alert('No se pudo cambiar el estado MCP. La configuración requiere persistencia server-side.');
+      return;
+    }
 
     const { data: { session } } = await supabase.auth.getSession();
     const response = await fetch('/api/agent/reload', {
