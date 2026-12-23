@@ -188,7 +188,7 @@ Se ha incorporado una primera implementación del flujo de identidad y autorizac
 
 ### Límites pendientes — no considerar producción
 - Las migraciones 0006 y 0007 están en GitHub, pero **no se han aplicado a Supabase**.
-- La CI debe validar el HEAD actual; no se afirma todavía que typecheck, tests o build pasen.
+- CI de GitHub Actions sobre `0a5421eb327b0276015cf3b48adc12447cb10adb`: **correcto** (lint, typecheck, tests y build). Esto valida el código de ese commit, no la migración remota ni la ejecución conectada a Supabase.
 - Falta una interfaz de aprobaciones en el Dashboard; por ahora el contrato es API.
 - Falta una revisión completa de todos los endpoints y adaptadores históricos que puedan producir efectos laterales.
 - Los flujos de aprobación requieren que el cliente conserve el `requestId` devuelto y reenvíe exactamente el mismo payload. Si cambia contenido, recurso, herramienta o riesgo, la aprobación no coincide y se deniega.
@@ -208,4 +208,4 @@ Se ha extendido la puerta AMA-G a la sincronización de proyectos:
 
 **Alcance de la auditoría de escrituras:** las rutas identificadas de sincronización de proyecto, soluciones y fuentes de conocimiento pasan ahora por AMA-G. La herramienta de Supabase continúa desactivada en contención. Los registros de conversación y tareas se mantienen como persistencia operativa/historial, no como acciones externas ejecutadas por el agente.
 
-**No validado todavía:** la migración remota, la ejecución real del flujo de aprobación en una instancia Supabase, el build del IDE y el CI del HEAD actual. No habilitar producción basándose solo en la presencia de estos archivos.
+**No validado todavía:** la migración remota y la ejecución real del flujo de aprobación en una instancia Supabase. El CI del monorepo (incluido `pnpm build`) pasó para el commit `0a5421e`; no se ha verificado un despliegue Vercel. No habilitar producción basándose solo en la presencia de estos archivos.
