@@ -163,7 +163,7 @@ export default function MCPAdminPanel() {
 
       if (dbError) throw dbError;
 
-      await fetch('/api/mcp/update-env', {
+      const envResponse = await fetch('/api/mcp/update-env', {
         method: 'POST',
         headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -173,6 +173,10 @@ export default function MCPAdminPanel() {
           NOTEBOOKLM_COOKIE: config.notebooklm_cookie,
         }),
       });
+      if (!envResponse.ok) {
+        const result = await envResponse.json().catch(() => ({}));
+        throw new Error(result.error || `No se pudo actualizar la configuración del servidor (HTTP ${envResponse.status})`);
+      }
 
       alert('✅ Configuración guardada exitosamente');
     } catch (error) {
@@ -222,11 +226,16 @@ export default function MCPAdminPanel() {
   async function handleToggleMCP(enabled: boolean) {
     setConfig((prev) => ({ ...prev, enabled }));
 
-    await supabase.from('agent_state').upsert({
+    const { error: toggleError } = await supabase.from('agent_state').upsert({
       key: 'mcp_enabled',
       value: { enabled },
       updated_at: new Date().toISOString(),
     });
+    if (toggleError) {
+      setConfig((prev) => ({ ...prev, enabled: !enabled }));
+      alert('No se pudo cambiar el estado MCP. La configuración requiere persistencia server-side.');
+      return;
+    }
 
     const { data: { session } } = await supabase.auth.getSession();
     const response = await fetch('/api/agent/reload', {
