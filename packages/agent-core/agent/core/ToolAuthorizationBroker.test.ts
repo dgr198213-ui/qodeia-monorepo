@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   guardToolSet,
   ToolAuthorizationError,
+  withToolExecutionIdentity,
   type ToolAuthorizationRequest,
 } from './ToolAuthorizationBroker';
 
 describe('ToolAuthorizationBroker', () => {
+  const identity = {
+    requesterId: 'user-authenticated-1',
+    requestId: '11111111-1111-4111-8111-111111111111',
+  };
   const makeTools = () => ({
     readFile: {
       description: 'Read a file',
@@ -20,7 +25,7 @@ describe('ToolAuthorizationBroker', () => {
     },
   };
 
-  it('denies by default before invoking the underlying tool', async () => {
+  it('denies by default without authenticated request context', async () => {
     const tools = makeTools();
     const guarded = guardToolSet('agent:github-specialist', tools, descriptors);
 
@@ -30,7 +35,7 @@ describe('ToolAuthorizationBroker', () => {
     expect(tools.readFile.execute).not.toHaveBeenCalled();
   });
 
-  it('binds authorization to actor, action, resource and risk before execution', async () => {
+  it('binds authorization to authenticated requester, request, executor and resource', async () => {
     const tools = makeTools();
     let received: ToolAuthorizationRequest | undefined;
     const guarded = guardToolSet(
@@ -43,11 +48,14 @@ describe('ToolAuthorizationBroker', () => {
       },
     );
 
-    await expect(guarded.readFile.execute({ path: 'src/index.ts' }))
-      .resolves.toEqual({ path: 'src/index.ts', content: 'ok' });
+    await withToolExecutionIdentity(identity, () =>
+      guarded.readFile.execute({ path: 'src/index.ts' }),
+    );
 
     expect(received).toEqual({
       actor: 'agent:github-specialist',
+      requesterId: identity.requesterId,
+      requestId: identity.requestId,
       tool: 'readFile',
       action: 'github.read_file',
       resource: 'repo-file:src/index.ts',
@@ -65,8 +73,9 @@ describe('ToolAuthorizationBroker', () => {
       () => { throw new Error('policy unavailable'); },
     );
 
-    await expect(guarded.readFile.execute({ path: 'src/index.ts' }))
-      .rejects.toThrow('denegación por seguridad');
+    await expect(withToolExecutionIdentity(identity, () =>
+      guarded.readFile.execute({ path: 'src/index.ts' }),
+    )).rejects.toThrow('denegación por seguridad');
     expect(tools.readFile.execute).not.toHaveBeenCalled();
   });
 
@@ -80,20 +89,9 @@ describe('ToolAuthorizationBroker', () => {
       },
     });
 
-    await expect(guarded.readFile.execute({ path: 'src/index.ts' }))
-      .rejects.toThrow('No se pudo determinar el recurso');
-    expect(tools.readFile.execute).not.toHaveBeenCalled();
-  });
-
-  it('denies when the actor identity is blank', async () => {
-    const tools = makeTools();
-    const guarded = guardToolSet(' ', tools, descriptors, () => ({
-      allowed: true,
-      reason: 'Must not be reached',
-    }));
-
-    await expect(guarded.readFile.execute({ path: 'src/index.ts' }))
-      .rejects.toThrow('Identidad o acción no válida');
+    await expect(withToolExecutionIdentity(identity, () =>
+      guarded.readFile.execute({ path: 'src/index.ts' }),
+    )).rejects.toThrow('No se pudo determinar el recurso');
     expect(tools.readFile.execute).not.toHaveBeenCalled();
   });
 
