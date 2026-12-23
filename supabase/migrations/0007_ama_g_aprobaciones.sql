@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS public.ama_g_approvals (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 minutes'),
     approved_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     approved_at TIMESTAMPTZ,
+    decided_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
     consumed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -130,8 +132,10 @@ BEGIN
 
     UPDATE public.ama_g_approvals
        SET status = next_status,
-           approved_by = p_approver_id,
-           approved_at = now(),
+           approved_by = CASE WHEN p_decision = 'approve' THEN p_approver_id ELSE NULL END,
+           approved_at = CASE WHEN p_decision = 'approve' THEN now() ELSE NULL END,
+           decided_by = p_approver_id,
+           decided_at = now(),
            updated_at = now()
      WHERE id = p_approval_id;
 
