@@ -40,6 +40,7 @@ export interface DelegatedTask {
   task: string;
   result: string;
   executionTime: number;
+  success: boolean;
 }
 
 export interface SpecialistRegistry {
@@ -130,11 +131,7 @@ export class CEOOrchestrator {
         content: finalResponse
       });
 
-      const executionSuccessful = delegatedTasks.every(
-        (task) =>
-          !task.result.startsWith('Error:') &&
-          !task.result.includes('desactivado temporalmente por contención de seguridad'),
-      );
+      const executionSuccessful = delegatedTasks.every((task) => task.success);
 
       return {
         success: executionSuccessful,
@@ -215,7 +212,8 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
           specialist: task.specialist,
           task: task.task,
           result: 'Especialista desactivado temporalmente por contención de seguridad',
-          executionTime: 0
+          executionTime: 0,
+          success: false
         });
         continue;
       }
@@ -277,14 +275,16 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
           specialist: task.specialist,
           task: task.task,
           result: result.result,
-          executionTime: result.executionTime
+          executionTime: result.executionTime,
+          success: result.success
         });
       } catch (error) {
         results.push({
           specialist: task.specialist,
           task: task.task,
           result: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          executionTime: 0
+          executionTime: 0,
+          success: false
         });
       }
     }
