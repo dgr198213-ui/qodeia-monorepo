@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { withToolExecutionIdentity } from '@/agent/core/ToolAuthorizationBroker';
 import { requireAdmin, serviceClient } from '@/lib/auth';
+import { verifyProjectOwnership } from '@/lib/projectAccess';
 import { createCEOOrchestrator } from '@/agent/core/CEOOrchestrator';
 
 export const maxDuration = 60;
@@ -30,6 +31,16 @@ export async function POST(request: NextRequest) {
     if (!task?.type && !task?.description) {
       return NextResponse.json({ error: 'Tarea inválida: se requiere type o description' }, { status: 400 });
     }
+    if (typeof task.description === 'string' && task.description.length > 20000) {
+      return NextResponse.json({ error: 'La descripción supera el límite de 20000 caracteres' }, { status: 400 });
+    }
+    if (task.files !== undefined && (!Array.isArray(task.files) || task.files.length > 100)) {
+      return NextResponse.json({ error: 'files debe ser un array de hasta 100 elementos' }, { status: 400 });
+    }
+    if (projectId !== undefined && projectId !== null) {
+      const access = await verifyProjectOwnership(projectId, user.id);
+      if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+    }
 
     const filesSection = task.files?.length
       ? `\nARCHIVOS IMPLICADOS:\n${task.files.map((f: any) => `- ${typeof f === 'string' ? f : f.path}`).join('\n')}`
@@ -50,18 +61,27 @@ export async function POST(request: NextRequest) {
       }),
     );
 
-    // Trazabilidad best-effort
-    try {
-      await serviceClient.from('tasks').insert({
-        user_id: user.id,
-        project_id: projectId ?? null,
-        type: task.type || 'general',
+    // Trazabilidad best-effort usando el esquema real de tasks.
+    // Sin projectId no se persiste: la tabla aplica RLS por propiedad de proyecto.
+    if (projectId) {
+      const { error: persistError } = await serviceClient.from('tasks').insert({
+        project_id: projectId,
+        title: `${task.type || 'general'}: ${(task.description || 'Tarea QODEIA').slice(0, 180)}`,
         description: task.description || '',
         status: result.success ? 'completed' : 'failed',
-        result: { response: result.response, delegatedTasks: result.delegatedTasks },
+        priority: 5,
+        completed_at: result.success ? new Date().toISOString() : null,
+        metadata: {
+          requester_id: user.id,
+          request_id: requestId,
+          task_type: task.type || 'general',
+          result: result.response,
+          delegated_tasks: result.delegatedTasks,
+        },
       });
-    } catch {
-      // best-effort
+      if (persistError) {
+        // best-effort: el fallo de auditoría no cambia el resultado de ejecución.
+      }
     }
 
     return NextResponse.json({
