@@ -114,9 +114,11 @@ Se ha añadido `ExecutionPolicy.ts` y su suite de pruebas.
 
 **Límite importante:** esta puerta es una contención inicial en el orquestador, no AMA-G completo. No gestiona identidades, permisos por recurso ni aprobaciones persistidas. La respuesta de los modelos permitidos tampoco se considera verificación técnica.
 
-## Barrera adicional en el límite de herramientas
+## Barrera en todas las rutas de herramientas auditadas
 
-Se ha añadido `ToolAuthorizationBroker.ts` y pruebas específicas. Las herramientas ejecutables de GitHub y Vercel pasan ahora por esta barrera antes de ejecutar su función.
+Se ha añadido `ToolAuthorizationBroker.ts` y pruebas específicas. Las herramientas ejecutables de GitHub y Vercel pasan por esta barrera antes de ejecutar su función.
+
+La auditoría de rutas ha detectado dos entradas antiguas que podían cargar herramientas directamente sin pasar por `CEOOrchestrator`: `agent/core/agent.ts` y `agent/core/EnhancedAgent.ts`. Ambas también cargan herramientas MCP. Se ha cerrado esa vía protegiendo las cuatro herramientas exportadas por `mcp_notebooklm.ts` en su propia definición, por lo que la protección se mantiene aunque se invoquen desde esos agentes antiguos.
 
 - Cada herramienta declara actor, acción, recurso y riesgo.
 - La política predeterminada deniega todas las llamadas.
@@ -132,4 +134,4 @@ El parser ahora exige que la salida completa sea un array JSON, permitiendo úni
 ## Estado de validación
 
 - CI de GitHub Actions para el commit `b95f47ceb42cbcef9e36fb12ae36cd66640470fd`: **correcto** (lint, typecheck, test y build).
-- La nueva barrera `ToolAuthorizationBroker` y sus integraciones requieren una nueva ejecución CI; no se consideran verificadas hasta disponer del resultado de GitHub.
+- La barrera de herramientas y el cierre de las rutas MCP antiguas se han añadido después del último CI satisfactorio. La ejecución CI del nuevo HEAD está pendiente; no se consideran verificados lint, typecheck, tests ni build de estos últimos cambios.
