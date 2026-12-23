@@ -33,7 +33,6 @@ export interface ToolDescriptor {
 
 type ExecutableTool = {
   execute?: (args: any) => any;
-  [key: string]: any;
 };
 
 export class ToolAuthorizationError extends Error {
@@ -55,16 +54,16 @@ const denyByDefault: ToolAuthorizationPolicy = () => ({
  * Envuelve cada execute sin alterar su esquema. El descriptor es código confiable,
  * no puede ser suministrado ni modificado por el modelo.
  */
-export function guardToolSet<T extends Record<string, ExecutableTool>>(
+export function guardToolSet<T extends object>(
   actor: string,
-  tools: T,
+  tools: T & { [K in keyof T]: ExecutableTool },
   descriptors: Partial<Record<keyof T, ToolDescriptor>>,
   policy: ToolAuthorizationPolicy = denyByDefault,
 ): T {
   const guarded = { ...tools } as T;
 
   for (const name of Object.keys(tools) as Array<keyof T>) {
-    const original = tools[name];
+    const original = tools[name] as ExecutableTool;
     if (typeof original.execute !== 'function') continue;
 
     const descriptor = descriptors[name];
