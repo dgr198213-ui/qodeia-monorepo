@@ -13,7 +13,7 @@ import { createLogicSpecialist, LogicSpecialist } from '../specialists/LogicSpec
 import { createProValidator, ProValidator } from '../specialists/ProValidator';
 import { createMolbotSpecialist, MolbotSpecialist } from '../specialists/MolbotSpecialist';
 import { createNoCodeSpecialist, NoCodeSpecialist } from '../specialists/NoCodeSpecialist';
-import { parseSpecialistPlan, SpecialistTaskPlanItem } from './TaskPlanValidator';
+import { parseSpecialistPlan, type SpecialistTaskPlanItem } from './TaskPlanValidator';
 
 export const DISABLED_SPECIALISTS = new Set(['supabase']);
 
@@ -226,12 +226,6 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
         switch (task.specialist) {
           case 'github':
             result = await this.specialists!.github.processRequest({
-              task: task.task
-            });
-            break;
-
-          case 'supabase':
-            result = await this.specialists!.supabase.processRequest({
               task: task.task
             });
             break;
