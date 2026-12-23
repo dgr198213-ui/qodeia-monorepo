@@ -85,7 +85,7 @@ export const mcpService = {
   /**
    * Sincroniza una fuente genérica con MCP (usado por hooks)
    */
-  async syncSource(data: { server: string, file_path: string, content: string, metadata: any }) {
+  async syncSource(data: { server: string, file_path: string, content: string, metadata: any, requestId?: string }) {
     try {
       const response = await fetch(`${AGENT_URL}/api/mcp/sync`, {
         method: 'POST',
