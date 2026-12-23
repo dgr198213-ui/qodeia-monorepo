@@ -14,6 +14,7 @@ import { createProValidator, ProValidator } from '../specialists/ProValidator';
 import { createMolbotSpecialist, MolbotSpecialist } from '../specialists/MolbotSpecialist';
 import { createNoCodeSpecialist, NoCodeSpecialist } from '../specialists/NoCodeSpecialist';
 import { parseSpecialistPlan, type SpecialistTaskPlanItem } from './TaskPlanValidator';
+import { authorizeSpecialistTask } from './ExecutionPolicy';
 
 export const DISABLED_SPECIALISTS = new Set(['supabase']);
 
@@ -207,6 +208,18 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
     const results: DelegatedTask[] = [];
 
     for (const task of tasks) {
+      const authorization = authorizeSpecialistTask(task);
+      if (!authorization.allowed) {
+        results.push({
+          specialist: task.specialist,
+          task: task.task,
+          result: `BLOCKED: ${authorization.reason}`,
+          executionTime: 0,
+          success: false
+        });
+        continue;
+      }
+
       if (isSpecialistDisabled(task.specialist)) {
         results.push({
           specialist: task.specialist,
