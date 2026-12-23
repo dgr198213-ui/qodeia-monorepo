@@ -171,7 +171,7 @@ export default function MCPAdminPanel() {
 
       if (dbError) throw dbError;
 
-      await fetch('/api/mcp/update-env', {
+      const envResponse = await fetch('/api/mcp/update-env', {
         method: 'POST',
         headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -183,6 +183,10 @@ export default function MCPAdminPanel() {
           HOWARD_OS_SUPABASE_KEY: config.howard_os_supabase_key,
         }),
       });
+      if (!envResponse.ok) {
+        const result = await envResponse.json().catch(() => ({}));
+        throw new Error(result.error || `No se pudo actualizar la configuración del servidor (HTTP ${envResponse.status})`);
+      }
 
       alert('✅ Configuración guardada exitosamente');
     } catch (error) {
