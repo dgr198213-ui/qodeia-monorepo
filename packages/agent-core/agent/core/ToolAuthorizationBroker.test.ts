@@ -70,6 +70,33 @@ describe('ToolAuthorizationBroker', () => {
     expect(tools.readFile.execute).not.toHaveBeenCalled();
   });
 
+  it('denies when the resource resolver returns an empty identifier', async () => {
+    const tools = makeTools();
+    const guarded = guardToolSet('agent:test', tools, {
+      readFile: {
+        action: 'github.read_file',
+        risk: 'low',
+        resource: () => '   ',
+      },
+    });
+
+    await expect(guarded.readFile.execute({ path: 'src/index.ts' }))
+      .rejects.toThrow('No se pudo determinar el recurso');
+    expect(tools.readFile.execute).not.toHaveBeenCalled();
+  });
+
+  it('denies when the actor identity is blank', async () => {
+    const tools = makeTools();
+    const guarded = guardToolSet(' ', tools, descriptors, () => ({
+      allowed: true,
+      reason: 'Must not be reached',
+    }));
+
+    await expect(guarded.readFile.execute({ path: 'src/index.ts' }))
+      .rejects.toThrow('Identidad o acción no válida');
+    expect(tools.readFile.execute).not.toHaveBeenCalled();
+  });
+
   it('rejects executable tools without an authorization descriptor', () => {
     expect(() => guardToolSet('agent:test', makeTools(), {}))
       .toThrow('Missing authorization descriptor');
