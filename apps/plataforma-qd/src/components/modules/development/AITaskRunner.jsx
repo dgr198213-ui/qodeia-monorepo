@@ -65,7 +65,8 @@ export default function AITaskRunner({ projectId, projectFiles, onClose }) {
   const [selectedTask, setSelectedTask] = useState(null);
   const [customPrompt, setCustomPrompt] = useState('');
   const [running, setRunning] = useState(false);
-  const [syncStatus, setSyncStatus] = useState('idle'); // idle | syncing | synced | error
+  const [syncStatus, setSyncStatus] = useState('idle'); // idle | syncing | synced | approval_required | error
+  const [syncRequestId, setSyncRequestId] = useState(null);
 
   // Sincronizar proyecto al montar el componente
   useEffect(() => {
@@ -88,10 +89,17 @@ export default function AITaskRunner({ projectId, projectFiles, onClose }) {
         {
           name: projectId,
           source: 'howard-os'
-        }
+        },
+        syncRequestId
       );
 
       logger.info('[AITaskRunner] Proyecto sincronizado:', result);
+      if (result.agent?.approvalRequired) {
+        setSyncRequestId(result.agent.requestId);
+        setSyncStatus('approval_required');
+        return;
+      }
+      setSyncRequestId(null);
       setSyncStatus('synced');
 
     } catch (error) {
@@ -205,17 +213,29 @@ export default function AITaskRunner({ projectId, projectFiles, onClose }) {
             <div className={`w-2 h-2 rounded-full ${
               syncStatus === 'synced' ? 'bg-green-500' :
               syncStatus === 'syncing' ? 'bg-yellow-500 animate-pulse' :
+              syncStatus === 'approval_required' ? 'bg-amber-500' :
               syncStatus === 'error' ? 'bg-red-500' :
               'bg-gray-500'
             }`} />
             <p className="text-xs text-gray-400">
               {syncStatus === 'synced' ? `Synced (${projectFiles?.length || 0} files)` :
+               syncStatus === 'approval_required' ? `AMA-G approval required · ${syncRequestId}` :
                syncStatus === 'syncing' ? 'Syncing project...' :
                syncStatus === 'error' ? 'Sync failed' :
                'Not synced'}
             </p>
           </div>
         </div>
+        {syncStatus === 'approval_required' && (
+          <button
+            onClick={syncProjectToAgent}
+            disabled={running || syncStatus === 'syncing'}
+            className="mr-3 rounded bg-amber-600 px-3 py-1 text-xs font-medium hover:bg-amber-700 disabled:opacity-50"
+            title="Reintentar con el mismo requestId después de aprobarlo en AMA-G"
+          >
+            Retry after approval
+          </button>
+        )}
         <button
           onClick={onClose}
           className="text-gray-400 hover:text-white transition"
