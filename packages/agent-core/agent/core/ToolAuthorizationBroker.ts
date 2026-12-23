@@ -1,15 +1,35 @@
 /**
- * Barrera de autorización en el límite de ejecución de herramientas.
- *
- * Cada herramienta ejecutable debe declarar acción, riesgo y recurso.
- * Sin un proveedor de políticas explícito, o si este falla, la llamada se deniega.
- * No implementa persistencia de aprobaciones ni sustituye AMA-G.
+ * Barrera de autorización previa a la ejecución de herramientas.
+ * La identidad de la persona solicitante se propaga por petición con
+ * AsyncLocalStorage; nunca se acepta desde argumentos generados por el modelo.
  */
+
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { authorizeAmaGTool } from './AmaGApprovalService';
 
 export type ToolRisk = 'low' | 'medium' | 'high' | 'critical';
 
+export interface ToolExecutionIdentity {
+  requesterId: string;
+  requestId: string;
+}
+
+const executionIdentity = new AsyncLocalStorage<ToolExecutionIdentity>();
+
+export function withToolExecutionIdentity<T>(
+  identity: ToolExecutionIdentity,
+  callback: () => T,
+): T {
+  if (!identity.requesterId.trim() || !identity.requestId.trim()) {
+    throw new Error('Tool execution identity is incomplete');
+  }
+  return executionIdentity.run(identity, callback);
+}
+
 export interface ToolAuthorizationRequest {
   actor: string;
+  requesterId: string;
+  requestId: string;
   tool: string;
   action: string;
   resource: string;
@@ -45,20 +65,27 @@ export class ToolAuthorizationError extends Error {
   }
 }
 
-const denyByDefault: ToolAuthorizationPolicy = () => ({
-  allowed: false,
-  reason: 'No existe una política AMA-G conectada con autorización previa verificable.',
-});
+const persistentAmaGPolicy: ToolAuthorizationPolicy = async (request) =>
+  authorizeAmaGTool({
+    requesterId: request.requesterId,
+    requestId: request.requestId,
+    executorId: request.actor,
+    toolName: request.tool,
+    action: request.action,
+    resource: request.resource,
+    risk: request.risk,
+  });
 
 /**
- * Envuelve cada execute sin alterar su esquema. El descriptor es código confiable,
- * no puede ser suministrado ni modificado por el modelo.
+ * El actor (especialista) y el descriptor proceden del código confiable.
+ * requesterId/requestId proceden del contexto autenticado de la petición.
+ * Sin contexto de petición, todas las herramientas quedan bloqueadas.
  */
 export function guardToolSet<T extends object>(
   actor: string,
   tools: T & { [K in keyof T]: ExecutableTool },
   descriptors: Partial<Record<keyof T, ToolDescriptor>>,
-  policy: ToolAuthorizationPolicy = denyByDefault,
+  policy: ToolAuthorizationPolicy = persistentAmaGPolicy,
 ): T {
   const guarded = { ...tools } as T;
 
@@ -75,6 +102,22 @@ export function guardToolSet<T extends object>(
     guarded[name] = {
       ...original,
       execute: async (args: unknown, options: any) => {
+        const identity = executionIdentity.getStore();
+        if (!identity) {
+          throw new ToolAuthorizationError(
+            {
+              actor,
+              requesterId: 'unresolved',
+              requestId: 'unresolved',
+              tool: String(name),
+              action: descriptor.action,
+              resource: 'unresolved',
+              risk: descriptor.risk,
+            },
+            'No existe contexto de ejecución autenticado; denegación por seguridad.',
+          );
+        }
+
         let resource: string;
         try {
           resource = descriptor.resource(args);
@@ -85,6 +128,8 @@ export function guardToolSet<T extends object>(
           throw new ToolAuthorizationError(
             {
               actor,
+              requesterId: identity.requesterId,
+              requestId: identity.requestId,
               tool: String(name),
               action: descriptor.action,
               resource: 'unresolved',
@@ -98,17 +143,21 @@ export function guardToolSet<T extends object>(
           throw new ToolAuthorizationError(
             {
               actor: actor || 'unresolved',
+              requesterId: identity.requesterId,
+              requestId: identity.requestId,
               tool: String(name),
               action: descriptor.action || 'unresolved',
               resource,
               risk: descriptor.risk,
             },
-            'Identidad o acción no válida; denegación por seguridad.',
+            'Identidad de agente o acción no válida; denegación por seguridad.',
           );
         }
 
         const request: ToolAuthorizationRequest = {
           actor,
+          requesterId: identity.requesterId,
+          requestId: identity.requestId,
           tool: String(name),
           action: descriptor.action,
           resource,
@@ -121,7 +170,7 @@ export function guardToolSet<T extends object>(
         } catch {
           throw new ToolAuthorizationError(
             request,
-            'El servicio de políticas no está disponible; denegación por seguridad.',
+            'El servicio AMA-G no está disponible; denegación por seguridad.',
           );
         }
 
