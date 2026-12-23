@@ -82,3 +82,84 @@ REVOKE ALL ON FUNCTION public.consume_ama_g_approval(
 GRANT EXECUTE ON FUNCTION public.consume_ama_g_approval(
     UUID, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT
 ) TO service_role;
+
+
+-- Decisión humana serializada y auditada en la misma transacción.
+CREATE OR REPLACE FUNCTION public.decide_ama_g_approval(
+    p_approval_id UUID,
+    p_approver_id UUID,
+    p_decision TEXT
+)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    approval_row public.ama_g_approvals%ROWTYPE;
+    next_status TEXT;
+BEGIN
+    IF p_decision NOT IN ('approve', 'reject') THEN
+        RETURN 'invalid_decision';
+    END IF;
+
+    SELECT * INTO approval_row
+      FROM public.ama_g_approvals
+     WHERE id = p_approval_id
+     FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN 'not_found';
+    END IF;
+    IF approval_row.status <> 'pending' THEN
+        RETURN 'not_pending';
+    END IF;
+    IF approval_row.expires_at <= now() THEN
+        UPDATE public.ama_g_approvals
+           SET status = 'expired', updated_at = now()
+         WHERE id = p_approval_id;
+        RETURN 'expired';
+    END IF;
+    IF p_decision = 'approve'
+       AND approval_row.risk IN ('high', 'critical')
+       AND approval_row.requester_id = p_approver_id THEN
+        RETURN 'separation_of_duties';
+    END IF;
+
+    next_status := CASE WHEN p_decision = 'approve' THEN 'approved' ELSE 'rejected' END;
+
+    UPDATE public.ama_g_approvals
+       SET status = next_status,
+           approved_by = p_approver_id,
+           approved_at = now(),
+           updated_at = now()
+     WHERE id = p_approval_id;
+
+    INSERT INTO public.agent_audit_logs (
+        user_id, action, resource, approved, metadata
+    ) VALUES (
+        approval_row.requester_id,
+        CASE WHEN p_decision = 'approve'
+             THEN 'ama_g.approval.approved'
+             ELSE 'ama_g.approval.rejected' END,
+        approval_row.resource,
+        p_decision = 'approve',
+        jsonb_build_object(
+            'approval_id', approval_row.id,
+            'request_id', approval_row.request_id,
+            'approver_id', p_approver_id,
+            'executor_id', approval_row.executor_id,
+            'tool_name', approval_row.tool_name,
+            'action', approval_row.action,
+            'risk', approval_row.risk
+        )
+    );
+
+    RETURN next_status;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.decide_ama_g_approval(UUID, UUID, TEXT)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.decide_ama_g_approval(UUID, UUID, TEXT)
+    TO service_role;
