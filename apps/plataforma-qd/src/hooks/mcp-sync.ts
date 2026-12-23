@@ -18,6 +18,7 @@ export async function onShadowFileAccepted(shadowFile: any) {
     const syncResult = await mcpClient.syncSource({
       server: 'notebooklm-howard-os',
       file_path: shadowFile.file_path,
+      requestId: shadowFile.requestId,
       content: shadowFile.proposed_content,
       metadata: {
         confidence_score: shadowFile.confidence_score,
@@ -78,6 +79,7 @@ export async function onAgentSolutionSuccess(solution: any) {
     const syncResult = await mcpClient.syncSource({
       server: 'notebooklm-soluciones',
       file_path: `soluciones/validated/${sanitizeFilename(solution.error_signature)}.md`,
+      requestId: solution.requestId,
       content: formatSolutionContent(solution),
       metadata: {
         success_count: solution.success_count,
@@ -114,6 +116,7 @@ export async function onProjectStructureChange(project: any) {
     const syncResult = await mcpClient.syncSource({
       server: 'notebooklm-ecosistema',
       file_path: `proyectos/${project.name}/estructura.md`,
+      requestId: project.requestId,
       content: structure,
       metadata: {
         project_id: project.id,
