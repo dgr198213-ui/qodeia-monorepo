@@ -112,7 +112,18 @@ Se ha añadido `ExecutionPolicy.ts` y su suite de pruebas.
 - El bloqueo no dispone de un interruptor de configuración para desactivarlo.
 - El resultado bloqueado se marca como `success: false`.
 
-**Límite importante:** esta puerta es una contención inicial en el orquestador, no AMA-G completo. No gestiona identidades, permisos por recurso, aprobaciones persistidas ni acciones concretas dentro de un especialista. La respuesta de los modelos permitidos tampoco se considera verificación técnica.
+**Límite importante:** esta puerta es una contención inicial en el orquestador, no AMA-G completo. No gestiona identidades, permisos por recurso ni aprobaciones persistidas. La respuesta de los modelos permitidos tampoco se considera verificación técnica.
+
+## Barrera adicional en el límite de herramientas
+
+Se ha añadido `ToolAuthorizationBroker.ts` y pruebas específicas. Las herramientas ejecutables de GitHub y Vercel pasan ahora por esta barrera antes de ejecutar su función.
+
+- Cada herramienta declara actor, acción, recurso y riesgo.
+- La política predeterminada deniega todas las llamadas.
+- Si el servicio de políticas falla, no responde o no puede resolverse el recurso, la llamada se bloquea.
+- La función original no se invoca cuando la autorización se deniega.
+- No existe todavía un almacén persistente de aprobaciones ni una política AMA-G conectada. Por tanto, la política de producción sigue siendo denegar por defecto.
+- Los ejecutores actuales de GitHub y Vercel continúan siendo simulados; no deben interpretarse como integraciones reales.
 
 ## Endurecimiento del planificador
 
@@ -120,5 +131,5 @@ El parser ahora exige que la salida completa sea un array JSON, permitiendo úni
 
 ## Estado de validación
 
-- CI de GitHub Actions en el commit documental anterior: **correcto** (lint, typecheck, test y build).
-- Los cambios posteriores de autorización y parser requieren una nueva ejecución CI; no se consideran verificados hasta que GitHub informe su resultado.
+- CI de GitHub Actions para el commit `b95f47ceb42cbcef9e36fb12ae36cd66640470fd`: **correcto** (lint, typecheck, test y build).
+- La nueva barrera `ToolAuthorizationBroker` y sus integraciones requieren una nueva ejecución CI; no se consideran verificadas hasta disponer del resultado de GitHub.
