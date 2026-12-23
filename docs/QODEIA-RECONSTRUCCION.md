@@ -134,4 +134,5 @@ El parser ahora exige que la salida completa sea un array JSON, permitiendo úni
 ## Estado de validación
 
 - CI de GitHub Actions para el commit `b95f47ceb42cbcef9e36fb12ae36cd66640470fd`: **correcto** (lint, typecheck, test y build).
-- La barrera de herramientas y el cierre de las rutas MCP antiguas se han añadido después del último CI satisfactorio. La ejecución CI del nuevo HEAD está pendiente; no se consideran verificados lint, typecheck, tests ni build de estos últimos cambios.
+- CI del commit `ebb935fd7fee55a8ec55f2c7d2f8cf70a8d504e5`: lint correcto; typecheck fallido por no conservar el segundo argumento `ToolExecutionOptions` de AI SDK al envolver herramientas MCP. Tests y build no se ejecutaron.
+- Se corrigió el broker para preservar los argumentos de ejecución de AI SDK (`840ec2139fec1f7a10915d503afe55df29213e10`). Esta corrección requiere una nueva ejecución CI; no se considera validada hasta superar typecheck, tests y build.
