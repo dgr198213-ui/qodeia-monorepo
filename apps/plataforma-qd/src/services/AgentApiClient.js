@@ -59,6 +59,7 @@ class AgentApiClient {
           options: task.options || {}
         },
         projectId,
+        ...(options.requestId && { requestId: options.requestId }),
         context: cmeContext ? {
           // Enviar contexto comprimido (no full)
           content: cmeContext.context,
@@ -110,7 +111,7 @@ class AgentApiClient {
   /**
    * Chat conversacional con contexto CME
    */
-  async chat(message, projectId, conversationId = null) {
+  async chat(message, projectId, conversationId = null, requestId = null) {
     try {
       logger.info('[AgentAPI] Enviando mensaje:', message.substring(0, 50) + '...');
 
@@ -131,6 +132,7 @@ class AgentApiClient {
         message,
         projectId,
         conversationId,
+        ...(requestId && { requestId }),
         context: cmeContext ? {
           content: cmeContext.context,
           strategy: cmeContext.strategy,
@@ -202,7 +204,7 @@ class AgentApiClient {
    * Sincroniza el proyecto actual al agente
    * Usado cuando el usuario carga un proyecto por primera vez
    */
-  async syncProject(projectId, files, metadata = {}) {
+  async syncProject(projectId, files, metadata = {}, requestId = null) {
     try {
       logger.info(`[AgentAPI] Sincronizando proyecto ${projectId} (${files.length} archivos)`);
 
@@ -225,6 +227,7 @@ class AgentApiClient {
         },
         body: JSON.stringify({
           projectId,
+          ...(requestId && { requestId }),
           metadata,
           stats: cmeStats,
           // Solo enviamos metadatos, no contenido completo
@@ -253,6 +256,38 @@ class AgentApiClient {
       logger.error('[AgentAPI] Error sincronizando proyecto:', error);
       throw error;
     }
+  }
+
+  /** Consulta la bandeja AMA-G del administrador. */
+  async getApprovals(requestId = null) {
+    await this.ensureSessionToken();
+    const query = requestId ? `?requestId=${encodeURIComponent(requestId)}` : '';
+    const response = await fetch(`${this.baseUrl}/api/agent/approvals${query}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.sessionToken && { 'Authorization': `Bearer ${this.sessionToken}` })
+      }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    return result.approvals || [];
+  }
+
+  /** Aprueba o rechaza una operación pendiente mediante identidad autenticada. */
+  async decideApproval(approvalId, decision) {
+    await this.ensureSessionToken();
+    const response = await fetch(`${this.baseUrl}/api/agent/approvals/decide`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.sessionToken && { 'Authorization': `Bearer ${this.sessionToken}` })
+      },
+      body: JSON.stringify({ approvalId, decision })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    return result;
   }
 
   /**

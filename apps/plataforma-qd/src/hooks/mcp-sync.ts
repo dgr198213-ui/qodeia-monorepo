@@ -18,14 +18,26 @@ export async function onShadowFileAccepted(shadowFile: any) {
     const syncResult = await mcpClient.syncSource({
       server: 'notebooklm-howard-os',
       file_path: shadowFile.file_path,
+      requestId: shadowFile.requestId,
       content: shadowFile.proposed_content,
       metadata: {
         confidence_score: shadowFile.confidence_score,
-        applied_at: new Date().toISOString(),
         diff_summary: shadowFile.diff_summary,
         original_hash: shadowFile.original_hash,
       },
     });
+
+    if (syncResult?.approvalRequired) {
+      return {
+        success: false,
+        approvalRequired: true,
+        requestId: syncResult.requestId,
+        message: 'El cambio está pendiente de aprobación AMA-G; todavía no se ha sincronizado.',
+      };
+    }
+    if (!syncResult?.success) {
+      return { success: false, message: syncResult?.error || 'No se pudo sincronizar la fuente.' };
+    }
 
     console.log(`[MCP Sync] Shadow file sincronizado: ${syncResult?.source_id}`);
 
@@ -44,8 +56,8 @@ export async function onShadowFileAccepted(shadowFile: any) {
     console.error('[MCP Sync] Error al sincronizar:', error);
 
     return {
-      success: true,
-      warning: 'Cambio aplicado pero no sincronizado con NotebookLM',
+      success: false,
+      warning: 'Cambio aplicado pero la sincronización no se completó; revisar autorización y estado.',
     };
   }
 }
@@ -63,9 +75,10 @@ export async function onAgentSolutionSuccess(solution: any) {
   try {
     const mcpClient = getMCPClient();
 
-    await mcpClient.syncSource({
+    const syncResult = await mcpClient.syncSource({
       server: 'notebooklm-soluciones',
       file_path: `soluciones/validated/${sanitizeFilename(solution.error_signature)}.md`,
+      requestId: solution.requestId,
       content: formatSolutionContent(solution),
       metadata: {
         success_count: solution.success_count,
@@ -74,9 +87,16 @@ export async function onAgentSolutionSuccess(solution: any) {
       },
     });
 
+    if (syncResult?.approvalRequired) {
+      return { success: false, approvalRequired: true, requestId: syncResult.requestId };
+    }
+    if (!syncResult?.success) return { success: false, error: syncResult?.error || 'Sync failed' };
+
     console.log(`[MCP Sync] Solución validada sincronizada: ${solution.error_signature}`);
+    return { success: true };
   } catch (error) {
     console.error('[MCP Sync] Error al sincronizar solución:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Sync failed' };
   }
 }
 
@@ -92,20 +112,27 @@ export async function onProjectStructureChange(project: any) {
     // Generar snapshot de estructura
     const structure = generateProjectStructure(project);
 
-    await mcpClient.syncSource({
+    const syncResult = await mcpClient.syncSource({
       server: 'notebooklm-ecosistema',
       file_path: `proyectos/${project.name}/estructura.md`,
+      requestId: project.requestId,
       content: structure,
       metadata: {
         project_id: project.id,
         files_count: project.files?.length || 0,
-        updated_at: new Date().toISOString(),
       },
     });
 
+    if (syncResult?.approvalRequired) {
+      return { success: false, approvalRequired: true, requestId: syncResult.requestId };
+    }
+    if (!syncResult?.success) return { success: false, error: syncResult?.error || 'Sync failed' };
+
     console.log(`[MCP Sync] Estructura de proyecto sincronizada: ${project.name}`);
+    return { success: true };
   } catch (error) {
     console.error('[MCP Sync] Error al sincronizar estructura:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Sync failed' };
   }
 }
 

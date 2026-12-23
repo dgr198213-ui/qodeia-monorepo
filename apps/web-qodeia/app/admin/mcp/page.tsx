@@ -45,6 +45,14 @@ export default function MCPAdminPanel() {
 
   const supabase = useMemo(() => getOperativeSupabase(), []);
 
+  async function getAuthHeaders(extra: Record<string, string> = {}) {
+    const { data: { session } } = await supabase.auth.getSession();
+    return {
+      ...extra,
+      ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+    };
+  }
+
   useEffect(() => {
     /**
      * Cargar configuración actual desde Supabase
@@ -58,7 +66,7 @@ export default function MCPAdminPanel() {
           .single();
 
         if (data && !error) {
-          setConfig(data.value as MCPConfig);
+          setConfig({ ...data.value, notebooklm_cookie: '', ...(Object.prototype.hasOwnProperty.call(data.value, 'howard_os_supabase_key') ? { howard_os_supabase_key: '' } : {}) } as MCPConfig);
         }
       } catch (error) {
         console.error('Error loading MCP config:', error);
@@ -72,7 +80,7 @@ export default function MCPAdminPanel() {
      */
     async function loadStats() {
       try {
-        const response = await fetch('/api/mcp/stats');
+        const response = await fetch('/api/mcp/stats', { headers: await getAuthHeaders() });
         if (response.ok) {
           const data = await response.json();
           setStats(data);
@@ -95,8 +103,11 @@ export default function MCPAdminPanel() {
     try {
       const response = await fetch('/api/mcp/auth/google', {
         method: 'POST',
+        headers: await getAuthHeaders(),
       });
-      const { auth_url } = await response.json();
+      const authResult = await response.json();
+      if (!response.ok || !authResult.auth_url) throw new Error(authResult.error || 'No se pudo iniciar OAuth');
+      const { auth_url } = authResult;
 
       const width = 600;
       const height = 700;
@@ -110,7 +121,8 @@ export default function MCPAdminPanel() {
       );
 
       const messageListener = async (event: MessageEvent) => {
-        if (event.data.type === 'mcp-auth-success') {
+        if (event.origin !== window.location.origin || event.source !== authWindow) return;
+        if (event.data?.type === 'mcp-auth-success') {
           const { cookie } = event.data;
 
           setConfig((prev) => ({
@@ -143,7 +155,11 @@ export default function MCPAdminPanel() {
       const { error: dbError } = await supabase.from('agent_state').upsert({
         key: 'mcp_config',
         value: {
-          ...config,
+          howard_os_notebook_url: config.howard_os_notebook_url,
+          soluciones_notebook_url: config.soluciones_notebook_url,
+          ecosistema_notebook_url: config.ecosistema_notebook_url,
+          enabled: config.enabled,
+          notebooklm_cookie_configured: Boolean(config.notebooklm_cookie),
           last_updated: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),
@@ -151,9 +167,9 @@ export default function MCPAdminPanel() {
 
       if (dbError) throw dbError;
 
-      await fetch('/api/mcp/update-env', {
+      const envResponse = await fetch('/api/mcp/update-env', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           HOWARD_OS_NOTEBOOK_URL: config.howard_os_notebook_url,
           SOLUCIONES_NOTEBOOK_URL: config.soluciones_notebook_url,
@@ -161,6 +177,10 @@ export default function MCPAdminPanel() {
           NOTEBOOKLM_COOKIE: config.notebooklm_cookie,
         }),
       });
+      if (!envResponse.ok) {
+        const result = await envResponse.json().catch(() => ({}));
+        throw new Error(result.error || `No se pudo actualizar la configuración del servidor (HTTP ${envResponse.status})`);
+      }
 
       alert('✅ Configuración guardada exitosamente');
     } catch (error) {
@@ -180,7 +200,7 @@ export default function MCPAdminPanel() {
     try {
       const response = await fetch('/api/mcp/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           notebook_url: config.howard_os_notebook_url,
           cookie: config.notebooklm_cookie,
@@ -210,11 +230,16 @@ export default function MCPAdminPanel() {
   async function handleToggleMCP(enabled: boolean) {
     setConfig((prev) => ({ ...prev, enabled }));
 
-    await supabase.from('agent_state').upsert({
+    const { error: toggleError } = await supabase.from('agent_state').upsert({
       key: 'mcp_enabled',
       value: { enabled },
       updated_at: new Date().toISOString(),
     });
+    if (toggleError) {
+      setConfig((prev) => ({ ...prev, enabled: !enabled }));
+      alert('No se pudo cambiar el estado MCP. La configuración requiere persistencia server-side.');
+      return;
+    }
 
     const { data: { session } } = await supabase.auth.getSession();
     const response = await fetch('/api/agent/reload', {

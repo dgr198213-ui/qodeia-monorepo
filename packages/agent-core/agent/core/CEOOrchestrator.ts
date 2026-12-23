@@ -13,6 +13,8 @@ import { createLogicSpecialist, LogicSpecialist } from '../specialists/LogicSpec
 import { createProValidator, ProValidator } from '../specialists/ProValidator';
 import { createMolbotSpecialist, MolbotSpecialist } from '../specialists/MolbotSpecialist';
 import { createNoCodeSpecialist, NoCodeSpecialist } from '../specialists/NoCodeSpecialist';
+import { parseSpecialistPlan, type SpecialistTaskPlanItem } from './TaskPlanValidator';
+import { authorizeSpecialistTask } from './ExecutionPolicy';
 
 export const DISABLED_SPECIALISTS = new Set(['supabase']);
 
@@ -39,6 +41,7 @@ export interface DelegatedTask {
   task: string;
   result: string;
   executionTime: number;
+  success: boolean;
 }
 
 export interface SpecialistRegistry {
@@ -129,8 +132,10 @@ export class CEOOrchestrator {
         content: finalResponse
       });
 
+      const executionSuccessful = delegatedTasks.every((task) => task.success);
+
       return {
-        success: true,
+        success: executionSuccessful,
         response: finalResponse,
         delegatedTasks,
         totalExecutionTime: Date.now() - startTime
@@ -186,16 +191,13 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
         temperature: 0.3
       });
 
-      // Parsear respuesta JSON
-      const jsonMatch = result.text.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-
-      return [];
+      // El plan del modelo se valida determinísticamente antes de delegar.
+      return parseSpecialistPlan(result.text);
     } catch (error) {
       console.error('Error analyzing request:', error);
-      return [];
+      throw new Error(
+        `No se pudo validar el plan de delegación: ${error instanceof Error ? error.message : 'error desconocido'}`,
+      );
     }
   }
 
@@ -206,12 +208,25 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
     const results: DelegatedTask[] = [];
 
     for (const task of tasks) {
+      const authorization = authorizeSpecialistTask(task);
+      if (!authorization.allowed) {
+        results.push({
+          specialist: task.specialist,
+          task: task.task,
+          result: `BLOCKED: ${authorization.reason}`,
+          executionTime: 0,
+          success: false
+        });
+        continue;
+      }
+
       if (isSpecialistDisabled(task.specialist)) {
         results.push({
           specialist: task.specialist,
           task: task.task,
           result: 'Especialista desactivado temporalmente por contención de seguridad',
-          executionTime: 0
+          executionTime: 0,
+          success: false
         });
         continue;
       }
@@ -222,12 +237,6 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
         switch (task.specialist) {
           case 'github':
             result = await this.specialists!.github.processRequest({
-              task: task.task
-            });
-            break;
-
-          case 'supabase':
-            result = await this.specialists!.supabase.processRequest({
               task: task.task
             });
             break;
@@ -279,14 +288,16 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
           specialist: task.specialist,
           task: task.task,
           result: result.result,
-          executionTime: result.executionTime
+          executionTime: result.executionTime,
+          success: result.success
         });
       } catch (error) {
         results.push({
           specialist: task.specialist,
           task: task.task,
           result: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          executionTime: 0
+          executionTime: 0,
+          success: false
         });
       }
     }
@@ -335,7 +346,7 @@ Provide a clear, professional response that:
       return result.text;
     } catch (error) {
       console.error('Error generating final response:', error);
-      return 'Unable to generate response. Please try again.';
+      throw new Error('No se pudo generar la respuesta final del orquestador.');
     }
   }
 
@@ -403,10 +414,7 @@ Provide a clear, professional response that:
 /**
  * Interfaz para tarea delegada (v4.0)
  */
-interface SpecialistTask {
-  specialist: 'github' | 'supabase' | 'vercel' | 'mcp' | 'logic' | 'pro_validator' | 'molbot_specialist' | 'nocode_specialist';
-  task: string;
-}
+type SpecialistTask = SpecialistTaskPlanItem;
 
 /**
  * Factory para crear instancia del CEO

@@ -4,7 +4,7 @@
  * Conecta el IDE con el Agente y Howard OS
  */
 
-import { supabase, agentSupabase } from '../lib/supabase';
+import { agentSupabase } from '../lib/supabase';
 import { getAgentHeaders, AGENT_BASE_URL } from './agentAuth';
 
 // URL única del Agente (Fase 3A): helper compartido con el resto de módulos
@@ -66,16 +66,16 @@ export const mcpService = {
    */
   async syncSolution(solution: any) {
     try {
-      // Guardar localmente en la DB de conocimiento
-      await supabase.from('agent_solutions').upsert(solution);
-
-      // Notificar al Agente para su sincronización operativa
+      // La escritura se realiza exclusivamente en el servidor, donde AMA-G
+      // exige aprobación previa y fija el propietario desde el JWT.
       const response = await fetch(`${AGENT_URL}/api/agent/sync-solution`, {
         method: 'POST',
         headers: await getAgentHeaders(),
         body: JSON.stringify(solution)
       });
-      return await response.json();
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Error sincronizando solución');
+      return result;
     } catch (error) {
       console.error('Error sincronizando solución:', error);
       throw error;
@@ -85,14 +85,17 @@ export const mcpService = {
   /**
    * Sincroniza una fuente genérica con MCP (usado por hooks)
    */
-  async syncSource(data: { server: string, file_path: string, content: string, metadata: any }) {
+  async syncSource(data: { server: string, file_path: string, content: string, metadata: any, requestId?: string }) {
     try {
       const response = await fetch(`${AGENT_URL}/api/mcp/sync`, {
         method: 'POST',
         headers: await getAgentHeaders(),
         body: JSON.stringify(data)
       });
-      return await response.json();
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Error sincronizando fuente MCP');
+      // HTTP 202 significa que la escritura quedó pendiente de aprobación AMA-G.
+      return result;
     } catch (error) {
       console.error('Error sincronizando fuente MCP:', error);
       throw error;

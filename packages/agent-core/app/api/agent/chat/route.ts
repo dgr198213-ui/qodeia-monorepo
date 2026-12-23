@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { withToolExecutionIdentity } from '@/agent/core/ToolAuthorizationBroker';
 import { requireAdmin, serviceClient } from '@/lib/auth';
+import { verifyProjectOwnership } from '@/lib/projectAccess';
 import { createCEOOrchestrator } from '@/agent/core/CEOOrchestrator';
 
 export const maxDuration = 60;
@@ -22,9 +25,22 @@ export async function POST(request: NextRequest) {
     if (error) return error;
 
     const body = await request.json().catch(() => ({}));
-    const { message, projectId, conversationId, context } = body;
-    if (!message) {
-      return NextResponse.json({ error: 'Mensaje inválido' }, { status: 400 });
+    const { message, projectId, context } = body;
+    if (projectId !== undefined && projectId !== null) {
+      const access = await verifyProjectOwnership(projectId, user.id);
+      if (access.ok === false) return NextResponse.json({ error: access.error }, { status: access.status });
+    }
+    const sessionId = typeof body.conversationId === 'string' && body.conversationId.length <= 200
+      ? body.conversationId
+      : user.id;
+    const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)
+      ? body.requestId
+      : randomUUID();
+    if (typeof message !== 'string' || !message.trim() || message.length > 20000) {
+      return NextResponse.json({ error: 'message debe ser texto de hasta 20000 caracteres' }, { status: 400 });
+    }
+    if (context?.content !== undefined && (typeof context.content !== 'string' || context.content.length > 100000)) {
+      return NextResponse.json({ error: 'context.content debe ser texto de hasta 100000 caracteres' }, { status: 400 });
     }
 
     let enhancedMessage = message;
@@ -33,30 +49,29 @@ export async function POST(request: NextRequest) {
     }
 
     const ceo = await createCEOOrchestrator();
-    const sessionId = conversationId || user.id;
-    const result = await ceo.processRequest({
-      userMessage: enhancedMessage,
-      sessionId,
-      context: projectId ? `project:${projectId}` : 'general',
-    });
+    const result = await withToolExecutionIdentity(
+      { requesterId: user.id, requestId },
+      () => ceo.processRequest({
+        userMessage: enhancedMessage,
+        sessionId,
+        context: projectId ? `project:${projectId}` : 'general',
+      }),
+    );
 
-    // Persistir historial (best-effort: un fallo de BD no rompe la respuesta)
-    try {
-      await serviceClient.from('messages').insert([
-        { session_id: sessionId, role: 'user', content: message, user_id: user.id },
-        {
-          session_id: sessionId,
-          role: 'assistant',
-          content: result.response,
-          user_id: user.id,
-          metadata: { endpoint: 'chat', projectId, executionTime: result.totalExecutionTime },
-        },
+    // Persistir solo en proyectos cuya propiedad ya se ha comprobado.
+    // La tabla messages no contiene user_id ni metadata.
+    if (projectId) {
+      const { error: persistError } = await serviceClient.from('messages').insert([
+        { project_id: projectId, session_id: sessionId, role: 'user', content: message },
+        { project_id: projectId, session_id: sessionId, role: 'assistant', content: result.response },
       ]);
-    } catch {
-      // best-effort
+      if (persistError) {
+        // best-effort: el fallo de historial no invalida la respuesta del agente.
+      }
     }
 
     return NextResponse.json({
+      requestId,
       success: result.success,
       status: result.success ? 'completed' : 'error',
       response: result.response,
