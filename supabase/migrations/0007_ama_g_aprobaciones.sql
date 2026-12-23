@@ -167,3 +167,47 @@ REVOKE ALL ON FUNCTION public.decide_ama_g_approval(UUID, UUID, TEXT)
     FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.decide_ama_g_approval(UUID, UUID, TEXT)
     TO service_role;
+
+
+-- Consume OAuth state de MCP una sola vez. El estado está ligado al usuario
+-- que inició OAuth y caduca a los 10 minutos; el DELETE es atómico.
+CREATE OR REPLACE FUNCTION public.consume_mcp_oauth_state(p_state TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    state_value JSONB;
+    expires_at_value TIMESTAMPTZ;
+BEGIN
+    IF p_state IS NULL OR p_state !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' THEN
+        RETURN NULL;
+    END IF;
+
+    DELETE FROM public.agent_state
+     WHERE key = 'oauth_state_' || p_state
+    RETURNING value INTO state_value;
+
+    IF state_value IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    BEGIN
+        expires_at_value := (state_value->>'expires_at')::TIMESTAMPTZ;
+    EXCEPTION WHEN OTHERS THEN
+        RETURN NULL;
+    END;
+
+    IF expires_at_value IS NULL OR expires_at_value <= now() THEN
+        RETURN NULL;
+    END IF;
+
+    RETURN state_value;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_mcp_oauth_state(TEXT)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_mcp_oauth_state(TEXT)
+    TO service_role;
