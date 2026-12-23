@@ -163,7 +163,13 @@ export default function MCPAdminPanel() {
       const { error: dbError } = await supabase.from('agent_state').upsert({
         key: 'mcp_config',
         value: {
-          ...config,
+          howard_os_notebook_url: config.howard_os_notebook_url,
+          soluciones_notebook_url: config.soluciones_notebook_url,
+          ecosistema_notebook_url: config.ecosistema_notebook_url,
+          howard_os_supabase_url: config.howard_os_supabase_url,
+          enabled: config.enabled,
+          notebooklm_cookie_configured: Boolean(config.notebooklm_cookie),
+          howard_os_supabase_key_configured: Boolean(config.howard_os_supabase_key),
           last_updated: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),
