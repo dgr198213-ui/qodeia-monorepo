@@ -42,6 +42,7 @@ describe('contención P0 del CEOOrchestrator', () => {
         task: 'Eliminar cualquier registro',
         result: 'Especialista desactivado temporalmente por contención de seguridad',
         executionTime: 0,
+        success: false,
       },
     ]);
   });
