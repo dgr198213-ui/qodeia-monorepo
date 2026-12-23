@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
   let query = serviceClient
     .from('ama_g_approvals')
-    .select('id,request_id,requester_id,executor_id,tool_name,action,resource,risk,status,expires_at,approved_by,approved_at,consumed_at,created_at')
+    .select('id,request_id,requester_id,executor_id,tool_name,action,resource,risk,status,expires_at,approved_by,approved_at,decided_by,decided_at,consumed_at,created_at')
     .order('created_at', { ascending: false })
     .limit(100);
 
