@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const { mockSupabaseProcessRequest } = vi.hoisted(() => ({
+const { mockSupabaseProcessRequest, mockGitHubProcessRequest } = vi.hoisted(() => ({
   mockSupabaseProcessRequest: vi.fn(),
+  mockGitHubProcessRequest: vi.fn(),
 }));
 
 vi.mock('./MultiLLMConfig', () => ({
@@ -46,4 +47,24 @@ describe('contención P0 del CEOOrchestrator', () => {
       },
     ]);
   });
+  it('bloquea GitHub antes de invocar herramientas externas', async () => {
+    const orchestrator = new CEOOrchestrator();
+    (orchestrator as any).specialists = {
+      github: { processRequest: mockGitHubProcessRequest },
+    };
+
+    const results = await (orchestrator as any).executeDelegatedTasks([
+      { specialist: 'github', task: 'Eliminar un repositorio' },
+    ]);
+
+    expect(mockGitHubProcessRequest).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      expect.objectContaining({
+        specialist: 'github',
+        success: false,
+        result: expect.stringContaining('BLOCKED:'),
+      }),
+    ]);
+  });
+
 });
