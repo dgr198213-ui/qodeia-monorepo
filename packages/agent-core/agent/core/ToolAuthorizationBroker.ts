@@ -32,7 +32,7 @@ export interface ToolDescriptor {
 }
 
 type ExecutableTool = {
-  execute?: (args: any) => any;
+  execute?: (args: any, options: any) => any;
 };
 
 export class ToolAuthorizationError extends Error {
@@ -74,7 +74,7 @@ export function guardToolSet<T extends object>(
     const execute = original.execute;
     guarded[name] = {
       ...original,
-      execute: async (args: unknown) => {
+      execute: async (args: unknown, options: any) => {
         let resource: string;
         try {
           resource = descriptor.resource(args);
@@ -132,7 +132,7 @@ export function guardToolSet<T extends object>(
           );
         }
 
-        return execute(args);
+        return execute(args, options);
       },
     } as T[keyof T];
   }
