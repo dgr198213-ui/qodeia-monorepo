@@ -13,6 +13,7 @@ import { createLogicSpecialist, LogicSpecialist } from '../specialists/LogicSpec
 import { createProValidator, ProValidator } from '../specialists/ProValidator';
 import { createMolbotSpecialist, MolbotSpecialist } from '../specialists/MolbotSpecialist';
 import { createNoCodeSpecialist, NoCodeSpecialist } from '../specialists/NoCodeSpecialist';
+import { parseSpecialistPlan, SpecialistTaskPlanItem } from './TaskPlanValidator';
 
 export const DISABLED_SPECIALISTS = new Set(['supabase']);
 
@@ -129,8 +130,14 @@ export class CEOOrchestrator {
         content: finalResponse
       });
 
+      const executionSuccessful = delegatedTasks.every(
+        (task) =>
+          !task.result.startsWith('Error:') &&
+          !task.result.includes('desactivado temporalmente por contención de seguridad'),
+      );
+
       return {
-        success: true,
+        success: executionSuccessful,
         response: finalResponse,
         delegatedTasks,
         totalExecutionTime: Date.now() - startTime
@@ -186,16 +193,13 @@ Only include specialists that are actually needed. Respond ONLY with valid JSON 
         temperature: 0.3
       });
 
-      // Parsear respuesta JSON
-      const jsonMatch = result.text.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-
-      return [];
+      // El plan del modelo se valida determinísticamente antes de delegar.
+      return parseSpecialistPlan(result.text);
     } catch (error) {
       console.error('Error analyzing request:', error);
-      return [];
+      throw new Error(
+        `No se pudo validar el plan de delegación: ${error instanceof Error ? error.message : 'error desconocido'}`,
+      );
     }
   }
 
@@ -335,7 +339,7 @@ Provide a clear, professional response that:
       return result.text;
     } catch (error) {
       console.error('Error generating final response:', error);
-      return 'Unable to generate response. Please try again.';
+      throw new Error('No se pudo generar la respuesta final del orquestador.');
     }
   }
 
@@ -403,10 +407,7 @@ Provide a clear, professional response that:
 /**
  * Interfaz para tarea delegada (v4.0)
  */
-interface SpecialistTask {
-  specialist: 'github' | 'supabase' | 'vercel' | 'mcp' | 'logic' | 'pro_validator' | 'molbot_specialist' | 'nocode_specialist';
-  task: string;
-}
+type SpecialistTask = SpecialistTaskPlanItem;
 
 /**
  * Factory para crear instancia del CEO
