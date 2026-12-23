@@ -7,11 +7,12 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { getMCPClient } from '../../mcp/client';
 import { supabase, howardSupabase } from '../../lib/supabase';
+import { guardToolSet } from '../core/ToolAuthorizationBroker';
 
 /**
  * Consulta documentación técnica en NotebookLM
  */
-export const queryDocumentation = tool({
+const rawQueryDocumentation = tool({
   description: `
     Consulta la documentación técnica actualizada en NotebookLM.
     
@@ -90,7 +91,7 @@ export const queryDocumentation = tool({
 /**
  * Analiza el impacto de cambios cross-repo
  */
-export const analyzeImpact = tool({
+const rawAnalyzeImpact = tool({
   description: `
     Analiza el impacto de cambios en el ecosistema completo (cross-repo).
     
@@ -150,7 +151,7 @@ export const analyzeImpact = tool({
 /**
  * Sincroniza una solución exitosa con NotebookLM
  */
-export const syncSolutionToKnowledgeBase = tool({
+const rawSyncSolutionToKnowledgeBase = tool({
   description: `
     Registra una solución exitosa en el cuaderno de NotebookLM.
     
@@ -236,7 +237,7 @@ export const syncSolutionToKnowledgeBase = tool({
 /**
  * Verifica decisiones arquitectónicas antes de proponer cambios
  */
-export const verifyArchitecturalDecision = tool({
+const rawVerifyArchitecturalDecision = tool({
   description: `
     Verifica si una decisión arquitectónica ya fue tomada previamente.
     
@@ -377,3 +378,59 @@ async function logSolutionSync(data: any) {
   // Logging simplificado
   console.log('[Solution Sync Log]', data);
 }
+
+
+/**
+ * Todas las herramientas MCP se protegen en el punto de ejecución.
+ * Por ahora no existe un proveedor AMA-G de producción: se deniegan por defecto.
+ * Esto también bloquea las rutas antiguas agent.ts y EnhancedAgent.ts que
+ * cargan estas herramientas directamente, sin pasar por CEOOrchestrator.
+ */
+const guardedMcpTools = guardToolSet(
+  'agent:mcp',
+  {
+    queryDocumentation: rawQueryDocumentation,
+    analyzeImpact: rawAnalyzeImpact,
+    syncSolutionToKnowledgeBase: rawSyncSolutionToKnowledgeBase,
+    verifyArchitecturalDecision: rawVerifyArchitecturalDecision,
+  },
+  {
+    queryDocumentation: {
+      action: 'mcp.query_documentation',
+      risk: 'low',
+      resource: (args) => {
+        const input = args as { scope?: unknown; query?: unknown };
+        return `notebooklm:query:${String(input.scope ?? 'unresolved')}:${String(input.query ?? 'unresolved')}`;
+      },
+    },
+    analyzeImpact: {
+      action: 'mcp.analyze_impact',
+      risk: 'low',
+      resource: (args) => {
+        const input = args as { affected_file?: unknown; affected_table?: unknown };
+        return `ecosystem:impact:${String(input.affected_file ?? '')}:${String(input.affected_table ?? '')}`;
+      },
+    },
+    syncSolutionToKnowledgeBase: {
+      action: 'mcp.sync_solution',
+      risk: 'high',
+      resource: (args) => {
+        const input = args as { solution_type?: unknown; title?: unknown };
+        return `notebooklm:solution:${String(input.solution_type ?? 'unresolved')}:${String(input.title ?? 'unresolved')}`;
+      },
+    },
+    verifyArchitecturalDecision: {
+      action: 'mcp.verify_architecture',
+      risk: 'low',
+      resource: (args) => {
+        const input = args as { decision_area?: unknown; proposal?: unknown };
+        return `architecture:decision:${String(input.decision_area ?? 'unresolved')}:${String(input.proposal ?? 'unresolved')}`;
+      },
+    },
+  },
+);
+
+export const queryDocumentation = guardedMcpTools.queryDocumentation;
+export const analyzeImpact = guardedMcpTools.analyzeImpact;
+export const syncSolutionToKnowledgeBase = guardedMcpTools.syncSolutionToKnowledgeBase;
+export const verifyArchitecturalDecision = guardedMcpTools.verifyArchitecturalDecision;
