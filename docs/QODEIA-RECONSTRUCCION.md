@@ -209,3 +209,22 @@ Se ha extendido la puerta AMA-G a la sincronización de proyectos:
 **Alcance de la auditoría de escrituras:** las rutas identificadas de sincronización de proyecto, soluciones y fuentes de conocimiento pasan ahora por AMA-G. La herramienta de Supabase continúa desactivada en contención. Los registros de conversación y tareas se mantienen como persistencia operativa/historial, no como acciones externas ejecutadas por el agente.
 
 **No validado todavía:** la migración remota y la ejecución real del flujo de aprobación en una instancia Supabase. El CI del monorepo (incluido `pnpm build`) pasó para el commit `0a5421e`; no se ha verificado un despliegue Vercel. No habilitar producción basándose solo en la presencia de estos archivos.
+
+
+## Cierre de auditoría de rutas y propiedad — 23/12/2026
+
+Se ha ampliado la revisión a las rutas MCP históricas y a las rutas principales del agente:
+
+- `POST /api/mcp/auth/google`: exige administrador y crea un estado OAuth vinculado al usuario, con caducidad de 10 minutos.
+- `GET /api/mcp/auth/callback`: consume el estado mediante RPC atómico de un solo uso; valida el usuario asociado y solo envía la cookie al origen exacto configurado. El panel verifica también `event.origin` y `event.source`.
+- `GET /api/mcp/stats` y `POST /api/mcp/test`: exigen administrador.
+- `POST /api/agent/memory`: verifica propiedad del proyecto antes de inicializar o consultar memoria; limita longitud de consulta y resultados.
+- `POST /api/agent`, `/api/agent/chat` y `/api/agent/execute`: verifican propiedad de `projectId` antes de usarlo como contexto. Se han corregido las escrituras de historial/tareas para usar columnas existentes en las tablas `messages` y `tasks`; no se persiste historial/tarea sin proyecto propio.
+- Nuevo helper `lib/projectAccess.ts` con pruebas para IDs inválidos, proyecto ajeno, fallo de base de datos y propietario válido.
+- Los paneles MCP envían JWT en las peticiones protegidas, validan el origen de mensajes OAuth y ya no incluyen secretos en el objeto `mcp_config` guardado en `agent_state`. Las escrituras directas de configuración siguen bloqueadas por RLS; `/api/mcp/update-env` continúa devolviendo 501. No se afirma que la gestión de credenciales esté terminada.
+
+### CI de la revisión actual
+- Commit: `f2ad87b9cab6bb3ddc1b583328b314c76b3d12f5`.
+- GitHub Actions run: `51364457212`.
+- Resultado: **success** — lint, typecheck, tests y build.
+- Migraciones 0006/0007 aún no aplicadas a Supabase; no se ha probado OAuth ni el ciclo AMA-G contra servicios remotos reales.
