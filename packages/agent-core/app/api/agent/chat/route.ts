@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     const { message, projectId, context } = body;
     if (projectId !== undefined && projectId !== null) {
       const access = await verifyProjectOwnership(projectId, user.id);
-      if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+      if (access.ok === false) return NextResponse.json({ error: access.error }, { status: access.status });
     }
     const sessionId = typeof body.conversationId === 'string' && body.conversationId.length <= 200
       ? body.conversationId
