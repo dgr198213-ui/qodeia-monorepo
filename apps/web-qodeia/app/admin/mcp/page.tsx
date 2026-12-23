@@ -45,6 +45,14 @@ export default function MCPAdminPanel() {
 
   const supabase = useMemo(() => getOperativeSupabase(), []);
 
+  async function getAuthHeaders(extra: Record<string, string> = {}) {
+    const { data: { session } } = await supabase.auth.getSession();
+    return {
+      ...extra,
+      ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+    };
+  }
+
   useEffect(() => {
     /**
      * Cargar configuración actual desde Supabase
@@ -72,7 +80,7 @@ export default function MCPAdminPanel() {
      */
     async function loadStats() {
       try {
-        const response = await fetch('/api/mcp/stats');
+        const response = await fetch('/api/mcp/stats', { headers: await getAuthHeaders() });
         if (response.ok) {
           const data = await response.json();
           setStats(data);
@@ -95,8 +103,11 @@ export default function MCPAdminPanel() {
     try {
       const response = await fetch('/api/mcp/auth/google', {
         method: 'POST',
+        headers: await getAuthHeaders(),
       });
-      const { auth_url } = await response.json();
+      const authResult = await response.json();
+      if (!response.ok || !authResult.auth_url) throw new Error(authResult.error || 'No se pudo iniciar OAuth');
+      const { auth_url } = authResult;
 
       const width = 600;
       const height = 700;
@@ -110,7 +121,8 @@ export default function MCPAdminPanel() {
       );
 
       const messageListener = async (event: MessageEvent) => {
-        if (event.data.type === 'mcp-auth-success') {
+        if (event.origin !== window.location.origin || event.source !== authWindow) return;
+        if (event.data?.type === 'mcp-auth-success') {
           const { cookie } = event.data;
 
           setConfig((prev) => ({
@@ -153,7 +165,7 @@ export default function MCPAdminPanel() {
 
       await fetch('/api/mcp/update-env', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           HOWARD_OS_NOTEBOOK_URL: config.howard_os_notebook_url,
           SOLUCIONES_NOTEBOOK_URL: config.soluciones_notebook_url,
@@ -180,7 +192,7 @@ export default function MCPAdminPanel() {
     try {
       const response = await fetch('/api/mcp/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           notebook_url: config.howard_os_notebook_url,
           cookie: config.notebooklm_cookie,
