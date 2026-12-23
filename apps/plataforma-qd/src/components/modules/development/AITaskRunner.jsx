@@ -67,11 +67,33 @@ export default function AITaskRunner({ projectId, projectFiles, onClose }) {
   const [running, setRunning] = useState(false);
   const [syncStatus, setSyncStatus] = useState('idle'); // idle | syncing | synced | approval_required | error
   const [syncRequestId, setSyncRequestId] = useState(null);
+  const [approvals, setApprovals] = useState([]);
+  const [approvalError, setApprovalError] = useState(null);
 
   // Sincronizar proyecto al montar el componente
   useEffect(() => {
     syncProjectToAgent();
   }, [projectId, projectFiles]);
+
+  const loadApprovals = async (requestId) => {
+    try {
+      const items = await agentApiClient.getApprovals(requestId);
+      setApprovals(items);
+      setApprovalError(null);
+    } catch (error) {
+      setApprovalError(error.message || 'No se pudieron cargar las aprobaciones');
+    }
+  };
+
+  const handleApprovalDecision = async (approvalId, decision) => {
+    try {
+      await agentApiClient.decideApproval(approvalId, decision);
+      await loadApprovals(syncRequestId);
+      if (decision === 'approve') await syncProjectToAgent();
+    } catch (error) {
+      setApprovalError(error.message || 'No se pudo registrar la decisión');
+    }
+  };
 
   const syncProjectToAgent = async () => {
     if (!projectFiles || projectFiles.length === 0) {
@@ -97,9 +119,12 @@ export default function AITaskRunner({ projectId, projectFiles, onClose }) {
       if (result.agent?.approvalRequired) {
         setSyncRequestId(result.agent.requestId);
         setSyncStatus('approval_required');
+        await loadApprovals(result.agent.requestId);
         return;
       }
       setSyncRequestId(null);
+      setApprovals([]);
+      setApprovalError(null);
       setSyncStatus('synced');
 
     } catch (error) {
@@ -243,6 +268,50 @@ export default function AITaskRunner({ projectId, projectFiles, onClose }) {
           ✕
         </button>
       </div>
+
+      {syncStatus === 'approval_required' && (
+        <div className="border-b border-amber-700 bg-amber-950/40 p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-semibold text-amber-300">AMA-G: aprobación requerida</p>
+              <p className="mt-1 break-all text-xs text-gray-300">Solicitud: {syncRequestId}</p>
+            </div>
+            <button
+              onClick={() => loadApprovals(syncRequestId)}
+              className="rounded border border-amber-700 px-3 py-1 text-xs hover:bg-amber-900"
+            >
+              Actualizar
+            </button>
+          </div>
+          {approvalError && <p className="mt-2 text-xs text-red-300">{approvalError}</p>}
+          <div className="mt-3 space-y-2">
+            {approvals.filter(item => item.status === 'pending').map(item => (
+              <div key={item.id} className="rounded border border-gray-700 bg-gray-900/70 p-3">
+                <p className="font-medium">{item.action} · {item.risk}</p>
+                <p className="mt-1 break-all text-xs text-gray-400">{item.resource}</p>
+                <p className="mt-1 text-xs text-gray-500">Solicitante: {item.requester_id} · Caduca: {new Date(item.expires_at).toLocaleString()}</p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    onClick={() => handleApprovalDecision(item.id, 'approve')}
+                    className="rounded bg-emerald-700 px-3 py-1 text-xs hover:bg-emerald-600"
+                  >
+                    Aprobar y reintentar
+                  </button>
+                  <button
+                    onClick={() => handleApprovalDecision(item.id, 'reject')}
+                    className="rounded border border-red-800 px-3 py-1 text-xs text-red-300 hover:bg-red-950"
+                  >
+                    Rechazar
+                  </button>
+                </div>
+              </div>
+            ))}
+            {approvals.length === 0 && (
+              <p className="text-xs text-gray-400">No se encontró una solicitud pendiente. Actualiza la bandeja o comprueba que la migración 0007 esté aplicada.</p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex overflow-hidden">
         {/* Task Templates */}
