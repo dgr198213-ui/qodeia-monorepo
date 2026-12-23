@@ -13,7 +13,7 @@ function canonicalJson(value: unknown): string {
       .sort(([a], [b]) => a.localeCompare(b));
     return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`;
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? 'null';
 }
 
 /** POST /api/agent/sync-solution — escritura con identidad y aprobación AMA-G. */
