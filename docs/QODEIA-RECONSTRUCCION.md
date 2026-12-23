@@ -99,3 +99,26 @@ AMA-G será la autoridad de gobernanza. Los validadores técnicos implementan co
 - La integración con proveedores externos y Supabase impide considerar el núcleo actual como local-first.
 - Los guardrails existentes deben revisarse por cada herramienta y ruta de ejecución; una aprobación en UI no es una barrera de seguridad suficiente.
 - El validador de planes de esta fase valida estructura y lista de especialistas, no la seguridad semántica de la tarea ni la autorización de la acción.
+
+
+## Avance adicional — puerta de autorización previa
+
+Se ha añadido `ExecutionPolicy.ts` y su suite de pruebas.
+
+- La autorización se evalúa antes de invocar cada especialista.
+- GitHub y Vercel quedan bloqueados porque sus herramientas pueden producir cambios externos y todavía no existe autorización granular previa por herramienta/recurso.
+- Lógica, revisión, análisis documental y generación de UI pueden ejecutarse como generación de modelo sin herramientas externas.
+- Supabase permanece desactivado.
+- El bloqueo no dispone de un interruptor de configuración para desactivarlo.
+- El resultado bloqueado se marca como `success: false`.
+
+**Límite importante:** esta puerta es una contención inicial en el orquestador, no AMA-G completo. No gestiona identidades, permisos por recurso, aprobaciones persistidas ni acciones concretas dentro de un especialista. La respuesta de los modelos permitidos tampoco se considera verificación técnica.
+
+## Endurecimiento del planificador
+
+El parser ahora exige que la salida completa sea un array JSON, permitiendo únicamente un bloque Markdown `json` que lo envuelva. Rechaza texto añadido antes o después del plan para evitar que contenido ambiguo se interprete como instrucciones ejecutables.
+
+## Estado de validación
+
+- CI de GitHub Actions en el commit documental anterior: **correcto** (lint, typecheck, test y build).
+- Los cambios posteriores de autorización y parser requieren una nueva ejecución CI; no se consideran verificados hasta que GitHub informe su resultado.
