@@ -95,6 +95,7 @@ export async function onAgentSolutionSuccess(solution: any) {
     return { success: true };
   } catch (error) {
     console.error('[MCP Sync] Error al sincronizar solución:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Sync failed' };
   }
 }
 
@@ -130,6 +131,7 @@ export async function onProjectStructureChange(project: any) {
     return { success: true };
   } catch (error) {
     console.error('[MCP Sync] Error al sincronizar estructura:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Sync failed' };
   }
 }
 
