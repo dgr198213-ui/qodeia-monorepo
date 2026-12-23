@@ -258,6 +258,38 @@ class AgentApiClient {
     }
   }
 
+  /** Consulta la bandeja AMA-G del administrador. */
+  async getApprovals(requestId = null) {
+    await this.ensureSessionToken();
+    const query = requestId ? `?requestId=${encodeURIComponent(requestId)}` : '';
+    const response = await fetch(`${this.baseUrl}/api/agent/approvals${query}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.sessionToken && { 'Authorization': `Bearer ${this.sessionToken}` })
+      }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    return result.approvals || [];
+  }
+
+  /** Aprueba o rechaza una operación pendiente mediante identidad autenticada. */
+  async decideApproval(approvalId, decision) {
+    await this.ensureSessionToken();
+    const response = await fetch(`${this.baseUrl}/api/agent/approvals/decide`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.sessionToken && { 'Authorization': `Bearer ${this.sessionToken}` })
+      },
+      body: JSON.stringify({ approvalId, decision })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    return result;
+  }
+
   /**
    * Maneja respuestas en streaming (SSE)
    */
