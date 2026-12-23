@@ -3,6 +3,7 @@
  * Integra NotebookLM como fuente de conocimiento verificable
  */
 
+import { createHash } from 'node:crypto';
 import { tool } from 'ai';
 import { z } from 'zod';
 import { getMCPClient } from '../../mcp/client';
@@ -292,6 +293,25 @@ const rawVerifyArchitecturalDecision = tool({
   },
 });
 
+
+function canonicalizeForAuthorization(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalizeForAuthorization).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([key, item]) =>
+      `${JSON.stringify(key)}:${canonicalizeForAuthorization(item)}`
+    ).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+function authorizationPayloadHash(value: unknown): string {
+  return createHash('sha256').update(canonicalizeForAuthorization(value)).digest('hex');
+}
+
 // --- Funciones auxiliares ---
 
 function getServersByScope(scope: string): string[] {
@@ -406,18 +426,14 @@ const guardedMcpTools = guardToolSet(
     analyzeImpact: {
       action: 'mcp.analyze_impact',
       risk: 'low',
-      resource: (args) => {
-        const input = args as { affected_file?: unknown; affected_table?: unknown };
-        return `ecosystem:impact:${String(input.affected_file ?? '')}:${String(input.affected_table ?? '')}`;
-      },
+      resource: (args) =>
+        `ecosystem:impact:${authorizationPayloadHash(args)}`,
     },
     syncSolutionToKnowledgeBase: {
       action: 'mcp.sync_solution',
       risk: 'high',
-      resource: (args) => {
-        const input = args as { solution_type?: unknown; title?: unknown };
-        return `notebooklm:solution:${String(input.solution_type ?? 'unresolved')}:${String(input.title ?? 'unresolved')}`;
-      },
+      resource: (args) =>
+        `notebooklm:solution:${authorizationPayloadHash(args)}`,
     },
     verifyArchitecturalDecision: {
       action: 'mcp.verify_architecture',
