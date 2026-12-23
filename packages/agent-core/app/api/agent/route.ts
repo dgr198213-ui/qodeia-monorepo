@@ -6,6 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { withToolExecutionIdentity } from '@/agent/core/ToolAuthorizationBroker';
 import { createCEOOrchestrator } from '@/agent/core/CEOOrchestrator';
 import { createClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
@@ -37,6 +39,9 @@ export async function POST(request: NextRequest) {
     // 2. Parsear body
     const body = await request.json();
     const { message, sessionId, projectId, context: editorContext } = body;
+    const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)
+      ? body.requestId
+      : randomUUID();
 
     if (!message) {
       return NextResponse.json({ error: 'Mensaje inválido' }, { status: 400 });
@@ -63,11 +68,14 @@ ${message}`;
     }
 
     // 5. Procesar la solicitud con el sistema multi-agente
-    const result = await ceo.processRequest({
-      userMessage: enhancedMessage,
-      sessionId: sessionId || user.id,
-      context: projectId ? `project:${projectId}` : 'general'
-    });
+    const result = await withToolExecutionIdentity(
+      { requesterId: user.id, requestId },
+      () => ceo.processRequest({
+        userMessage: enhancedMessage,
+        sessionId: sessionId || user.id,
+        context: projectId ? `project:${projectId}` : 'general'
+      }),
+    );
 
     const duration = Date.now() - startTime;
 
@@ -93,6 +101,7 @@ ${message}`;
 
     // 7. Retornar respuesta
     return NextResponse.json({
+      requestId,
       success: result.success,
       response: result.response,
       delegatedTasks: result.delegatedTasks,
