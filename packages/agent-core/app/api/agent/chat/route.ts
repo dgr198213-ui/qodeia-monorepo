@@ -36,8 +36,11 @@ export async function POST(request: NextRequest) {
     const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)
       ? body.requestId
       : randomUUID();
-    if (!message) {
-      return NextResponse.json({ error: 'Mensaje inválido' }, { status: 400 });
+    if (typeof message !== 'string' || !message.trim() || message.length > 20000) {
+      return NextResponse.json({ error: 'message debe ser texto de hasta 20000 caracteres' }, { status: 400 });
+    }
+    if (context?.content !== undefined && (typeof context.content !== 'string' || context.content.length > 100000)) {
+      return NextResponse.json({ error: 'context.content debe ser texto de hasta 100000 caracteres' }, { status: 400 });
     }
 
     let enhancedMessage = message;
