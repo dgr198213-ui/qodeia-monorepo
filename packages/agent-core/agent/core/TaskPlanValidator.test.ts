@@ -24,6 +24,14 @@ describe('parseSpecialistPlan', () => {
       .toThrow(TaskPlanValidationError);
   });
 
+  it('rechaza texto adicional alrededor del JSON', () => {
+    expect(() => parseSpecialistPlan('Plan propuesto: []'))
+      .toThrow(/únicamente un array JSON/);
+    expect(() => parseSpecialistPlan('[]\nLa tarea está completada.'))
+      .toThrow(/únicamente un array JSON/);
+  });
+
+
   it('rechaza especialistas desconocidos o fuera de la lista permitida', () => {
     expect(() => parseSpecialistPlan('[{"specialist":"supabase","task":"Modificar datos"}]'))
       .toThrow(/especialista no permitido/);
