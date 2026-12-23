@@ -44,8 +44,14 @@ export async function POST(request: NextRequest) {
       ? body.requestId
       : randomUUID();
 
-    if (!message) {
-      return NextResponse.json({ error: 'Mensaje inválido' }, { status: 400 });
+    if (typeof message !== 'string' || !message.trim() || message.length > 20000) {
+      return NextResponse.json({ error: 'message debe ser texto de hasta 20000 caracteres' }, { status: 400 });
+    }
+    if (editorContext !== undefined && editorContext !== null) {
+      if (typeof editorContext !== 'object' || Array.isArray(editorContext) ||
+          (editorContext.code !== undefined && (typeof editorContext.code !== 'string' || editorContext.code.length > 100000))) {
+        return NextResponse.json({ error: 'contexto del editor inválido o demasiado grande' }, { status: 400 });
+      }
     }
 
     logger.info('CEO Orchestrator request received', 'agent_execution', { userId: user.id });
