@@ -4,9 +4,8 @@ import { verifyAuth, serviceClient } from '@/lib/auth';
 /**
  * POST /api/agent/sync-solution
  *
- * Recibe una solución validada en el IDE (mcpService.syncSolution) y la
- * incorpora a la base de conocimiento operativa (`agent_solutions`) para que
- * el agente pueda reutilizarla (EnhancedContextMemory.findSolution).
+ * Incorpora una solución en la base operativa. El propietario siempre se
+ * obtiene de la sesión autenticada; el cuerpo no puede suplantar user_id.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -16,20 +15,26 @@ export async function POST(request: NextRequest) {
     }
 
     const solution = await request.json().catch(() => null);
-    if (!solution || !solution.error_signature) {
+    if (
+      !solution ||
+      typeof solution.error_signature !== 'string' ||
+      !solution.error_signature.trim()
+    ) {
       return NextResponse.json(
         { error: 'Solución inválida: se requiere error_signature' },
         { status: 400 }
       );
     }
 
+    // Ignorar explícitamente cualquier user_id proporcionado por el cliente.
+    const { user_id: _untrustedUserId, ...solutionData } = solution;
     const { error } = await serviceClient.from('agent_solutions').upsert(
       {
-        ...solution,
-        user_id: solution.user_id ?? user.id,
+        ...solutionData,
+        user_id: user.id,
         synced_at: new Date().toISOString(),
       },
-      { onConflict: 'error_signature' }
+      { onConflict: 'user_id,error_signature' }
     );
 
     if (error) {
