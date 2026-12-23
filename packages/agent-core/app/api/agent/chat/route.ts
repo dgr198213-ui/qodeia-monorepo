@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { withToolExecutionIdentity } from '@/agent/core/ToolAuthorizationBroker';
 import { requireAdmin, serviceClient } from '@/lib/auth';
 import { createCEOOrchestrator } from '@/agent/core/CEOOrchestrator';
 
@@ -23,6 +25,9 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json().catch(() => ({}));
     const { message, projectId, conversationId, context } = body;
+    const requestId = typeof body.requestId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.requestId)
+      ? body.requestId
+      : randomUUID();
     if (!message) {
       return NextResponse.json({ error: 'Mensaje inválido' }, { status: 400 });
     }
@@ -34,11 +39,14 @@ export async function POST(request: NextRequest) {
 
     const ceo = await createCEOOrchestrator();
     const sessionId = conversationId || user.id;
-    const result = await ceo.processRequest({
-      userMessage: enhancedMessage,
-      sessionId,
-      context: projectId ? `project:${projectId}` : 'general',
-    });
+    const result = await withToolExecutionIdentity(
+      { requesterId: user.id, requestId },
+      () => ceo.processRequest({
+        userMessage: enhancedMessage,
+        sessionId,
+        context: projectId ? `project:${projectId}` : 'general',
+      }),
+    );
 
     // Persistir historial (best-effort: un fallo de BD no rompe la respuesta)
     try {
@@ -57,6 +65,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({
+      requestId,
       success: result.success,
       status: result.success ? 'completed' : 'error',
       response: result.response,
