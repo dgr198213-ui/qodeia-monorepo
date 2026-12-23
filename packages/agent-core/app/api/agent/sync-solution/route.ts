@@ -27,7 +27,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Ignorar explícitamente cualquier user_id proporcionado por el cliente.
-    const { user_id: _untrustedUserId, ...solutionData } = solution;
+    const solutionData = { ...solution };
+    delete solutionData.user_id;
     const { error } = await serviceClient.from('agent_solutions').upsert(
       {
         ...solutionData,
