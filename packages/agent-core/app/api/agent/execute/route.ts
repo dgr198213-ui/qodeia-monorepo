@@ -40,6 +40,19 @@ export async function POST(request: NextRequest) {
     if (task.files !== undefined && (!Array.isArray(task.files) || task.files.length > 100)) {
       return NextResponse.json({ error: 'files debe ser un array de hasta 100 elementos' }, { status: 400 });
     }
+    if (Array.isArray(task.files) && task.files.some((file: unknown) =>
+      typeof file === 'string'
+        ? file.length > 1000
+        : !file || typeof file !== 'object' ||
+          typeof (file as { path?: unknown }).path !== 'string' ||
+          (file as { path: string }).path.length > 1000
+    )) {
+      return NextResponse.json({ error: 'Cada archivo debe contener una ruta válida de hasta 1000 caracteres' }, { status: 400 });
+    }
+    if (context?.content !== undefined &&
+        (typeof context.content !== 'string' || context.content.length > 100000)) {
+      return NextResponse.json({ error: 'context.content debe ser texto de hasta 100000 caracteres' }, { status: 400 });
+    }
     if (projectId !== undefined && projectId !== null) {
       const access = await verifyProjectOwnership(projectId, user.id);
       if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
