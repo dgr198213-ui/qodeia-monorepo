@@ -31,9 +31,12 @@ export async function POST(request: NextRequest) {
     if (!task?.type && !task?.description) {
       return NextResponse.json({ error: 'Tarea inválida: se requiere type o description' }, { status: 400 });
     }
-    if (typeof task.description === 'string' && task.description.length > 20000) {
-      return NextResponse.json({ error: 'La descripción supera el límite de 20000 caracteres' }, { status: 400 });
+    if (task.description !== undefined && task.description !== null &&
+        (typeof task.description !== 'string' || task.description.length > 20000)) {
+      return NextResponse.json({ error: 'description debe ser texto de hasta 20000 caracteres' }, { status: 400 });
     }
+    const taskDescription = typeof task.description === 'string' ? task.description : '';
+    const taskType = typeof task.type === 'string' && task.type.trim() ? task.type.trim() : 'general';
     if (task.files !== undefined && (!Array.isArray(task.files) || task.files.length > 100)) {
       return NextResponse.json({ error: 'files debe ser un array de hasta 100 elementos' }, { status: 400 });
     }
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest) {
       ? `\nCONTEXTO DEL PROYECTO:\n${context.content}\n`
       : '';
 
-    const instruction = `TAREA [${task.type || 'general'}]: ${task.description || ''}${filesSection}${contextSection}`;
+    const instruction = `TAREA [${taskType}]: ${taskDescription}${filesSection}${contextSection}`;
 
     const ceo = await createCEOOrchestrator();
     const result = await withToolExecutionIdentity(
@@ -66,15 +69,15 @@ export async function POST(request: NextRequest) {
     if (projectId) {
       const { error: persistError } = await serviceClient.from('tasks').insert({
         project_id: projectId,
-        title: `${task.type || 'general'}: ${(task.description || 'Tarea QODEIA').slice(0, 180)}`,
-        description: task.description || '',
+        title: `${taskType}: ${(taskDescription || 'Tarea QODEIA').slice(0, 180)}`,
+        description: taskDescription,
         status: result.success ? 'completed' : 'failed',
         priority: 5,
         completed_at: result.success ? new Date().toISOString() : null,
         metadata: {
           requester_id: user.id,
           request_id: requestId,
-          task_type: task.type || 'general',
+          task_type: taskType,
           result: result.response,
           delegated_tasks: result.delegatedTasks,
         },
