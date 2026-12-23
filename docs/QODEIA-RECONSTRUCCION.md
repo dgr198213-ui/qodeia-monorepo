@@ -194,3 +194,18 @@ Se ha incorporado una primera implementación del flujo de identidad y autorizac
 - Los flujos de aprobación requieren que el cliente conserve el `requestId` devuelto y reenvíe exactamente el mismo payload. Si cambia contenido, recurso, herramienta o riesgo, la aprobación no coincide y se deniega.
 - Las aprobaciones de riesgo alto/crítico requieren un administrador distinto del solicitante. Riesgo medio puede ser aprobado por un administrador autenticado, quedando registrado quién solicita y quién aprueba.
 - El sistema sigue en modo de contención: no se habilitan despliegues, merges ni cambios de políticas de AMA-G.
+
+
+## Integración IDE y rutas de escritura adicionales — 23/12/2026
+
+Se ha extendido la puerta AMA-G a la sincronización de proyectos:
+
+- `POST /api/agent/sync` ahora exige administrador, valida que el proyecto pertenece al usuario autenticado, limita el índice de archivos a 500 elementos y solicita autorización de riesgo medio antes de escribir.
+- La clave de `agent_state` incluye propietario y proyecto (`project_sync:<userId>:<projectId>`) para evitar colisiones globales.
+- `AgentApiClient` conserva el `requestId` en reintentos de `executeTask`, `chat` y `syncProject`.
+- El componente `AITaskRunner` ya no considera sincronizado un proyecto si la API devuelve una aprobación pendiente. Muestra la solicitud y ofrece aprobar/rechazar y reintentar mediante los endpoints AMA-G.
+- Los hooks MCP del IDE devuelven el estado de aprobación en vez de comunicar falsamente que la sincronización terminó. Se han eliminado metadatos temporales que cambiaban entre reintentos y rompían la vinculación exacta del hash.
+
+**Alcance de la auditoría de escrituras:** las rutas identificadas de sincronización de proyecto, soluciones y fuentes de conocimiento pasan ahora por AMA-G. La herramienta de Supabase continúa desactivada en contención. Los registros de conversación y tareas se mantienen como persistencia operativa/historial, no como acciones externas ejecutadas por el agente.
+
+**No validado todavía:** la migración remota, la ejecución real del flujo de aprobación en una instancia Supabase, el build del IDE y el CI del HEAD actual. No habilitar producción basándose solo en la presencia de estos archivos.
