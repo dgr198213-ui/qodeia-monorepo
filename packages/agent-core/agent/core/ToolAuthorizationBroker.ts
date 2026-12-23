@@ -79,6 +79,9 @@ export function guardToolSet<T extends Record<string, ExecutableTool>>(
         let resource: string;
         try {
           resource = descriptor.resource(args);
+          if (typeof resource !== 'string' || resource.trim().length === 0) {
+            throw new Error('Empty resource identifier');
+          }
         } catch {
           throw new ToolAuthorizationError(
             {
@@ -89,6 +92,19 @@ export function guardToolSet<T extends Record<string, ExecutableTool>>(
               risk: descriptor.risk,
             },
             'No se pudo determinar el recurso; denegación por seguridad.',
+          );
+        }
+
+        if (!actor.trim() || !descriptor.action.trim()) {
+          throw new ToolAuthorizationError(
+            {
+              actor: actor || 'unresolved',
+              tool: String(name),
+              action: descriptor.action || 'unresolved',
+              resource,
+              risk: descriptor.risk,
+            },
+            'Identidad o acción no válida; denegación por seguridad.',
           );
         }
 
