@@ -8,7 +8,9 @@ Monorepo gestionado con **pnpm 10 + Turborepo 2** (Node >= 20).
 
 ## Estado del proyecto
 
-> Última actualización: 10 julio 2026 · Continuidad en [`CLAUDE.md`](./CLAUDE.md) · Integración del ecosistema en [`docs/ARQUITECTURA-ECOSISTEMA.md`](./docs/ARQUITECTURA-ECOSISTEMA.md)
+> **Reconstrucción QODEIA V1 en curso (23 diciembre 2026).** La dirección aprobada, arquitectura objetivo, límites de autonomía y hoja de ruta están en [`QODEIA_V1_MASTER_PLAN.md`](./QODEIA_V1_MASTER_PLAN.md). El estado real de implementación está en [`docs/QODEIA-RECONSTRUCCION.md`](./docs/QODEIA-RECONSTRUCCION.md). Antes de modificar el proyecto, leer ambos documentos.
+>
+> Documentación histórica del monorepo: última actualización original 10 julio 2026 · [`CLAUDE.md`](./CLAUDE.md) · [`docs/ARQUITECTURA-ECOSISTEMA.md`](./docs/ARQUITECTURA-ECOSISTEMA.md).
 
 | Área | Estado |
 |---|---|
@@ -18,7 +20,7 @@ Monorepo gestionado con **pnpm 10 + Turborepo 2** (Node >= 20).
 | Paquetes `orchestration`, `workflows`, `prompts`, `tools`, `memory` | 🚧 Esqueletos — la lógica real vive aún en `agent-core/agent/` |
 | Esquemas SQL | ✅ Consolidados en `supabase/migrations/0001..0005` (Fase 3A); los antiguos, archivados en `supabase/legacy/` |
 
-El desarrollo activo está actualmente pausado en favor de otros proyectos. El CI se mantiene en verde como línea base para retomar el trabajo con seguridad.
+La reconstrucción activa se ha reanudado en la rama `rebuild/qodeia-v1-foundation`. Los estados históricos de esta tabla describen la línea base anterior y no sustituyen la auditoría de la nueva versión. El CI verde de la línea base no implica que todos los componentes heredados estén listos para producción.
 
 ### Plan de consolidación (pendiente)
 
@@ -57,7 +59,7 @@ El desarrollo activo está actualmente pausado en favor de otros proyectos. El C
 **Piezas clave:**
 
 - **CEOOrchestrator** (`packages/agent-core/agent/core/`): recibe la tarea del usuario, la descompone y delega en agentes especialistas (GitHub, Supabase, Vercel, MCP, NoCode…), cada uno con sus herramientas.
-- **Guardrails y governance**: las operaciones destructivas (`forcePush`, `deleteRepository`, `dropDatabase`…) requieren aprobación humana explícita antes de ejecutarse.
+- **Guardrails y governance**: existen controles heredados, pero su cobertura y orden de ejecución no se consideran suficientes ni validados como AMA-G. En la reconstrucción V1, GitHub y Vercel permanecen bloqueados en el orquestador hasta implantar autorización previa granular por herramienta y recurso.
 - **Memoria contextual**: almacenamiento vectorial (pgvector) con puntuación de relevancia estilo PageRank para priorizar el contexto que se inyecta al agente.
 - **MCP**: sincronización y gestión de servidores MCP como fuente de herramientas externas.
 - **Enrutado multi-LLM**: arquitectura de coste por niveles (modelos locales → económicos → avanzados) documentada en `packages/agent-core/MULTI_LLM_ARCHITECTURE.md`.
