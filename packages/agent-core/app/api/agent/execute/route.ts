@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     }
     if (projectId !== undefined && projectId !== null) {
       const access = await verifyProjectOwnership(projectId, user.id);
-      if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
+      if (access.ok === false) return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     const filesSection = task.files?.length
