@@ -66,7 +66,7 @@ export default function MCPAdminPanel() {
           .single();
 
         if (data && !error) {
-          setConfig(data.value as MCPConfig);
+          setConfig({ ...data.value, notebooklm_cookie: '', ...(Object.prototype.hasOwnProperty.call(data.value, 'howard_os_supabase_key') ? { howard_os_supabase_key: '' } : {}) } as MCPConfig);
         }
       } catch (error) {
         console.error('Error loading MCP config:', error);
@@ -155,7 +155,11 @@ export default function MCPAdminPanel() {
       const { error: dbError } = await supabase.from('agent_state').upsert({
         key: 'mcp_config',
         value: {
-          ...config,
+          howard_os_notebook_url: config.howard_os_notebook_url,
+          soluciones_notebook_url: config.soluciones_notebook_url,
+          ecosistema_notebook_url: config.ecosistema_notebook_url,
+          enabled: config.enabled,
+          notebooklm_cookie_configured: Boolean(config.notebooklm_cookie),
           last_updated: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),
