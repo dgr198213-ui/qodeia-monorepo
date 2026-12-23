@@ -1,0 +1,96 @@
+# QODEIA — Reconstrucción controlada
+
+**Estado:** Fase 0 iniciada  
+**Repositorio base:** `qodeia-monorepo`  
+**Rama de trabajo:** `rebuild/qodeia-v1-foundation`
+
+## Objetivo
+
+Reconstruir QODEIA como una fábrica de software modular, verificable y local-first, aprovechando el código útil del monorepo y conservando intactos los repositorios históricos.
+
+La prioridad es demostrar un ciclo funcional pequeño antes de recuperar la arquitectura completa descrita en los documentos históricos.
+
+## Principios no negociables
+
+1. **Evidencia antes que afirmaciones:** una tarea no se considera completada por una respuesta textual; requiere resultado observable y, cuando corresponda, pruebas.
+2. **Gobernanza antes de ejecución:** la autorización se comprueba antes de cualquier operación con efectos externos.
+3. **Fallos explícitos:** un plan inválido, una herramienta fallida o una prueba fallida nunca se presentan como éxito.
+4. **Permisos mínimos:** cada especialista recibe únicamente las herramientas y permisos necesarios.
+5. **Humano en el circuito:** cambios de seguridad, permisos, gobernanza, despliegues y publicación requieren aprobación humana explícita.
+6. **Local-first:** el núcleo debe poder probarse sin exigir Supabase, Vercel ni servicios cloud. Los proveedores externos serán adaptadores opcionales.
+7. **Trazabilidad:** cada ejecución registra identificador, petición, plan validado, permisos, acciones, pruebas, resultado y errores, evitando guardar secretos.
+8. **Simplicidad:** monolito modular inicial; no introducir microservicios, Kubernetes ni infraestructura adicional sin necesidad demostrada.
+
+## Arquitectura objetivo
+
+- **Núcleo:** contratos, configuración, ciclo de vida de tareas y registro de eventos.
+- **Orquestador:** convierte solicitudes en planes estructurados; no concede permisos.
+- **AMA-G:** punto de decisión de políticas, permisos, aprobaciones y bloqueos.
+- **Agentes especialistas:** capacidades funcionales invocadas mediante interfaces limitadas.
+- **Verificación:** validadores deterministas, pruebas automatizadas y comprobación de evidencias.
+- **Adaptadores:** modelos IA, almacenamiento, Git y proveedores externos.
+- **Interfaz:** CLI primero; dashboard después de estabilizar los contratos.
+
+AMA-G será la autoridad de gobernanza. Los validadores técnicos implementan comprobaciones concretas, pero no sustituyen la decisión de autorización. Ningún agente puede modificar ni desactivar las políticas de AMA-G.
+
+## Fases
+
+### Fase 0 — Contención y contratos
+- Validar estrictamente los planes del LLM antes de delegar.
+- Diferenciar fallo de planificación, plan vacío explícito y ejecución completada.
+- Definir contratos tipados y pruebas unitarias.
+- Mantener desactivadas las capacidades que no superen auditoría.
+
+### Fase 1 — Núcleo local
+- Ejecutor de tareas sin efectos externos por defecto.
+- Registro estructurado local y reproducible.
+- Estados: received, planned, awaiting_approval, running, verified, failed, blocked.
+- CLI mínima y pruebas sin conexión.
+
+### Fase 2 — AMA-G
+- Evaluación de políticas antes de la ejecución.
+- Matriz de permisos por herramienta y nivel de riesgo.
+- Aprobación humana previa para acciones sensibles.
+- Registro inmutable de decisiones y resultado de autorización.
+- Pruebas contra bypass, errores y configuración insegura.
+
+### Fase 3 — Fábrica de software
+- Crear proyectos en directorios aislados o ramas.
+- Generar cambios revisables.
+- Ejecutar lint, typecheck, tests y build.
+- Verificar artefactos y presentar un informe de evidencias.
+- No fusionar ni desplegar automáticamente.
+
+### Fase 4 — Integración de módulos históricos
+- Evaluar metacognitive-ai-agent para supervisión.
+- Evaluar proyecto-ama-intent para intención/memoria.
+- Extraer componentes concretos de kos-governance-kernel tras corregir su orden de autorización.
+- Integrar solo componentes que superen pruebas y revisión de dependencias.
+
+### Fase 5 — Interfaz y operación
+- Dashboard de proyectos, tareas, aprobaciones y auditoría.
+- Adaptadores cloud opcionales.
+- Empaquetado y despliegue bajo aprobación.
+
+## Componentes históricos: tratamiento
+
+- LFPI, LSI, MIEM y DMD se conservan como especificaciones pendientes hasta definir variables, unidades, escalas, invariantes y pruebas.
+- Los personajes históricos son perfiles de especialidad y revisión, no procesos autónomos obligatorios.
+- RP-EDGE, QEC-EDGE, τ_ctrl y STT-OMNI permanecen en catálogo experimental.
+- Se preservan las fuentes originales; esta reconstrucción no reescribe retroactivamente la documentación histórica.
+
+## Criterios de aceptación de la primera versión
+
+- Una respuesta de planificación inválida bloquea la delegación.
+- Un especialista no permitido no se ejecuta.
+- Un plan vacío explícito se distingue de un error de parseo.
+- Una tarea fallida no se reporta como verificada.
+- Las pruebas cubren rutas válidas y de rechazo.
+- El estado de CI se comprueba en GitHub; no se presume por la documentación.
+
+## Riesgos heredados pendientes de auditoría
+
+- La implementación actual de CEOOrchestrator ha permitido que el fallo de parseo termine como lista vacía y éxito aparente.
+- La integración con proveedores externos y Supabase impide considerar el núcleo actual como local-first.
+- Los guardrails existentes deben revisarse por cada herramienta y ruta de ejecución; una aprobación en UI no es una barrera de seguridad suficiente.
+- El validador de planes de esta fase valida estructura y lista de especialistas, no la seguridad semántica de la tarea ni la autorización de la acción.
