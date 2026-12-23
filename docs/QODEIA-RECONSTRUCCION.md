@@ -1,8 +1,13 @@
-# QODEIA — Reconstrucción controlada
+# QODEIA — Estado técnico de la reconstrucción
 
+**Documento rector:** [QODEIA V1 — Especificación maestra](../QODEIA_V1_MASTER_PLAN.md)  
 **Estado:** Fase 0 iniciada  
 **Repositorio base:** `qodeia-monorepo`  
 **Rama de trabajo:** `rebuild/qodeia-v1-foundation`
+
+## Objetivo de esta ficha
+
+Este documento registra el estado técnico de implementación. La visión, decisiones de producto, arquitectura objetivo y protocolo de continuidad se mantienen en `QODEIA_V1_MASTER_PLAN.md`, que debe leerse primero.
 
 ## Objetivo
 
