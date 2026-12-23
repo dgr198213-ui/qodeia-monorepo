@@ -22,7 +22,6 @@ export async function onShadowFileAccepted(shadowFile: any) {
       content: shadowFile.proposed_content,
       metadata: {
         confidence_score: shadowFile.confidence_score,
-        applied_at: new Date().toISOString(),
         diff_summary: shadowFile.diff_summary,
         original_hash: shadowFile.original_hash,
       },
@@ -121,7 +120,6 @@ export async function onProjectStructureChange(project: any) {
       metadata: {
         project_id: project.id,
         files_count: project.files?.length || 0,
-        updated_at: new Date().toISOString(),
       },
     });
 
