@@ -38,18 +38,17 @@ export class TaskPlanValidationError extends Error {
  * Un array vacío solo es válido si el modelo lo ha devuelto explícitamente.
  */
 export function parseSpecialistPlan(modelOutput: string): SpecialistTaskPlanItem[] {
-  const start = modelOutput.indexOf('[');
-  const end = modelOutput.lastIndexOf(']');
-
-  if (start < 0 || end < start) {
-    throw new TaskPlanValidationError('La respuesta del planificador no contiene un array JSON.');
-  }
+  const trimmed = modelOutput.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const jsonText = fenced ? fenced[1].trim() : trimmed;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(modelOutput.slice(start, end + 1));
+    parsed = JSON.parse(jsonText);
   } catch {
-    throw new TaskPlanValidationError('El plan de delegación contiene JSON inválido.');
+    throw new TaskPlanValidationError(
+      'La respuesta debe contener únicamente un array JSON válido (se admite un bloque Markdown json).',
+    );
   }
 
   if (!Array.isArray(parsed)) {
