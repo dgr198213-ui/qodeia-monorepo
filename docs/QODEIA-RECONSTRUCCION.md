@@ -136,3 +136,24 @@ El parser ahora exige que la salida completa sea un array JSON, permitiendo úni
 - CI de GitHub Actions para el commit `b95f47ceb42cbcef9e36fb12ae36cd66640470fd`: **correcto** (lint, typecheck, test y build).
 - CI del commit `ebb935fd7fee55a8ec55f2c7d2f8cf70a8d504e5`: lint correcto; typecheck fallido por no conservar el segundo argumento `ToolExecutionOptions` de AI SDK al envolver herramientas MCP. Tests y build no se ejecutaron.
 - Se corrigió el broker para preservar los argumentos de ejecución de AI SDK (`840ec2139fec1f7a10915d503afe55df29213e10`). Esta corrección requiere una nueva ejecución CI; no se considera validada hasta superar typecheck, tests y build.
+
+
+## Endurecimiento de escrituras de conocimiento — 23/12/2026
+
+Se ha auditado el flujo de identidad de las rutas HTTP y se han corregido dos escrituras que utilizaban `serviceClient` fuera del broker:
+
+- `POST /api/mcp/sync`: ahora fija `user_id` exclusivamente desde el JWT validado y usa la clave de conflicto `user_id,server,file_path`.
+- `POST /api/agent/sync-solution`: ignora el `user_id` del cuerpo, fija el propietario autenticado y usa `user_id,error_signature` como clave de conflicto.
+- Nueva migración `0006_aislamiento_propietarios.sql`: sustituye las restricciones globales por índices únicos compuestos por propietario. La política de lectura de `kb_sources` queda limitada al propietario autenticado.
+- Nuevas pruebas de rutas: rechazo sin autenticación y comprobación de que un `user_id` manipulado no altera el propietario persistido.
+
+**Importante:** la migración está añadida al repositorio, pero no se ha aplicado a ninguna instancia de Supabase. La corrección de código y sus pruebas requieren CI sobre el nuevo HEAD. La persistencia de aprobaciones AMA-G, la identidad de actor por petición y la revisión de todas las rutas de efectos laterales siguen pendientes.
+
+## Estado actual de la rama y límites
+
+- PR #19 continúa abierto, en borrador y sin fusionar.
+- No se ha modificado `main` ni ningún repositorio histórico.
+- GitHub y Vercel siguen bloqueados por defecto.
+- Los cambios de conocimiento están aislados por propietario en el esquema propuesto; no se ha ejecutado la migración remota.
+- No se han habilitado acciones autónomas, aprobaciones persistentes ni despliegues.
+- La CI anterior del commit `dbf2af355cf9582edeebefe3e6e0e93ab03b4113` superó lint, typecheck, tests y build. Los cambios posteriores descritos en esta sección aún deben validarse.
