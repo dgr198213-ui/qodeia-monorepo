@@ -157,3 +157,40 @@ Se ha auditado el flujo de identidad de las rutas HTTP y se han corregido dos es
 - Los cambios de conocimiento están aislados por propietario en el esquema propuesto; no se ha ejecutado la migración remota.
 - No se han habilitado acciones autónomas, aprobaciones persistentes ni despliegues.
 - La CI anterior del commit `dbf2af355cf9582edeebefe3e6e0e93ab03b4113` superó lint, typecheck, tests y build. Los cambios posteriores descritos en esta sección aún deben validarse.
+
+
+## AMA-G — identidad por petición y aprobaciones persistentes (fase en implementación)
+
+Se ha incorporado una primera implementación del flujo de identidad y autorización:
+
+### Identidad
+- `withToolExecutionIdentity` usa `AsyncLocalStorage` para asociar cada ejecución a `requesterId` autenticado y `requestId`.
+- Las rutas `/api/agent`, `/api/agent/chat` y `/api/agent/execute` establecen el contexto después de `requireAdmin`.
+- Las rutas devuelven `requestId`; el cliente puede reutilizarlo al reintentar una operación pendiente de aprobación.
+- El identificador del especialista (`agent:...`) sigue procediendo del descriptor de código confiable. El modelo no puede declarar ni sustituir identidades.
+- Las llamadas a herramientas sin contexto autenticado se bloquean.
+
+### Aprobaciones
+- Nueva tabla `ama_g_approvals` con solicitante, ejecutor, herramienta, acción, recurso, riesgo, hash de vinculación, estado, caducidad y datos de decisión/consumo.
+- El hash SHA-256 liga la aprobación al solicitante, petición, ejecutor, herramienta, acción, recurso y riesgo exactos.
+- `consume_ama_g_approval` consume la aprobación mediante un UPDATE condicional atómico; no permite reutilización ni ejecución tras caducidad.
+- `decide_ama_g_approval` serializa la decisión humana, aplica separación de funciones para riesgo alto/crítico y registra la decisión en auditoría dentro de la misma transacción.
+- API de consulta: `GET /api/agent/approvals`.
+- API de decisión: `POST /api/agent/approvals/decide`, con `approvalId` y `decision` (`approve` o `reject`).
+- Las escrituras de `/api/mcp/sync` y `/api/agent/sync-solution` ahora requieren aprobación de riesgo medio antes de persistir. La respuesta inicial es HTTP 202 con `approvalRequired` y `requestId`; tras la aprobación, el cliente debe repetir la misma operación con el mismo `requestId` y el mismo contenido.
+- Las escrituras del IDE ya no hacen un upsert directo de `agent_solutions`; pasan por la ruta server-side gobernada.
+
+### Aislamiento y pruebas
+- La migración 0006 elimina también la política de lectura compartida heredada de `agent_solutions`; las políticas permisivas de PostgreSQL se combinan mediante OR, por lo que conservarla habría invalidado el aislamiento.
+- La migración 0007 crea el almacenamiento de aprobaciones y las funciones SQL de decisión/consumo atómico.
+- Se han añadido pruebas para vinculación de identidad y hash de autorización.
+- Las herramientas GitHub/Vercel siguen bloqueadas en la política del orquestador. Sus implementaciones continúan simuladas.
+
+### Límites pendientes — no considerar producción
+- Las migraciones 0006 y 0007 están en GitHub, pero **no se han aplicado a Supabase**.
+- La CI debe validar el HEAD actual; no se afirma todavía que typecheck, tests o build pasen.
+- Falta una interfaz de aprobaciones en el Dashboard; por ahora el contrato es API.
+- Falta una revisión completa de todos los endpoints y adaptadores históricos que puedan producir efectos laterales.
+- Los flujos de aprobación requieren que el cliente conserve el `requestId` devuelto y reenvíe exactamente el mismo payload. Si cambia contenido, recurso, herramienta o riesgo, la aprobación no coincide y se deniega.
+- Las aprobaciones de riesgo alto/crítico requieren un administrador distinto del solicitante. Riesgo medio puede ser aprobado por un administrador autenticado, quedando registrado quién solicita y quién aprueba.
+- El sistema sigue en modo de contención: no se habilitan despliegues, merges ni cambios de políticas de AMA-G.
