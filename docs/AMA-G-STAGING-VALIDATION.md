@@ -122,6 +122,8 @@ order by routine_name, grantee, privilege_type;
 
 **Esperado:** las funciones privilegiadas son `SECURITY DEFINER` solo donde se necesita; `anon`, `authenticated` y `PUBLIC` no tienen EXECUTE; `service_role` conserva EXECUTE. Revisar también el propietario y el `search_path` efectivo. Cualquier diferencia bloquea el avance.
 
+**Hallazgo de revisión previo a staging:** la migración 0007 declara actualmente `SET search_path = public, pg_temp` en sus funciones `SECURITY DEFINER`. Antes de aplicarla, revisar y endurecer preferentemente a `SET search_path = ''` manteniendo todos los objetos de aplicación cualificados por esquema, o justificar formalmente la configuración alternativa. La prueba de staging no debe usarse para posponer esta revisión.
+
 ## 4. Aplicación controlada
 
 1. Confirmar por escrito el identificador del proyecto staging y que no es producción.
