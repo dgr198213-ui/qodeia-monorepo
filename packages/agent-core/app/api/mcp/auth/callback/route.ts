@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       { p_state: state },
     );
 
-    if (stateError || !stateData || typeof stateData.user_id !== 'string') {
+    if (stateError || !stateData || typeof stateData.user_id !== 'string' || !UUID_PATTERN.test(stateData.user_id)) {
       return new NextResponse('Invalid, expired or already used OAuth state', { status: 403 });
     }
 
